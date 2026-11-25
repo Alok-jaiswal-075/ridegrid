@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: messaging-test
+  flyway:
+    locations: classpath:db/migration/messaging
+  kafka:
+    producer:
+      properties:
+        # Fail fast in tests instead of the 60 s default wait for topic metadata
+        max.block.ms: 3000
+
+ridegrid:
+  outbox:
+    # Tests call publishBatch() themselves, so each one controls exactly when rows are sent
+    publish-enabled: false
+    poll-interval: 50ms
+
+logging:
+  level:
+    # Kafka clients print their whole configuration at INFO
+    org.apache.kafka: WARN

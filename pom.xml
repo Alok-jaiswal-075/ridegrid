@@ -25,6 +25,7 @@
     <modules>
         <module>platform/contracts</module>
         <module>platform/web</module>
+        <module>platform/messaging</module>
     </modules>
 
     <properties>
@@ -35,6 +36,22 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- RideGrid's own libraries, so services depend on them without repeating the version -->
+            <dependency>
+                <groupId>io.github.alokjaiswal075</groupId>
+                <artifactId>ridegrid-contracts</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.alokjaiswal075</groupId>
+                <artifactId>ridegrid-web</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.alokjaiswal075</groupId>
+                <artifactId>ridegrid-messaging</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
