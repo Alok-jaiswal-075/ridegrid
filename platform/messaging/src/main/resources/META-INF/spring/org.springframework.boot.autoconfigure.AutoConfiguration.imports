@@ -1,2 +1,4 @@
 io.github.alokjaiswal075.ridegrid.messaging.autoconfigure.RideGridMessagingAutoConfiguration
 io.github.alokjaiswal075.ridegrid.messaging.autoconfigure.OutboxAutoConfiguration
+io.github.alokjaiswal075.ridegrid.messaging.autoconfigure.InboxAutoConfiguration
+io.github.alokjaiswal075.ridegrid.messaging.autoconfigure.KafkaDefaultsAutoConfiguration

@@ -10,6 +10,12 @@ spring:
         max.block.ms: 3000
 
 ridegrid:
+  kafka:
+    # Fast retries keep the error-handling tests short
+    retries: 2
+    retry-interval: 50ms
+  inbox:
+    cleanup-enabled: false
   outbox:
     # Tests call publishBatch() themselves, so each one controls exactly when rows are sent
     publish-enabled: false

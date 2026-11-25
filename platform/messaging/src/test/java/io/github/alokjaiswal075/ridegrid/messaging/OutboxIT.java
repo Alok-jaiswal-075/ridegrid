@@ -6,22 +6,13 @@ import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxPublisher;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxWriter;
 import io.micrometer.core.instrument.MeterRegistry;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.kafka.KafkaContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
@@ -39,22 +30,13 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static io.github.alokjaiswal075.ridegrid.messaging.KafkaTestRecords.consume;
 import static org.awaitility.Awaitility.await;
 
 /**
  * The outbox against real Postgres and Kafka: what commits is sent, in order, exactly by the lock holder.
  */
-@SpringBootTest
-@Testcontainers
-class OutboxIT {
-
-    @Container
-    @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine");
-
-    @Container
-    @ServiceConnection
-    static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.1.0");
+class OutboxIT extends MessagingIntegrationTest {
 
     @Autowired
     OutboxWriter writer;
@@ -242,24 +224,5 @@ class OutboxIT {
     private void setPublishedAt(UUID id, Instant at) {
         jdbc.sql("UPDATE outbox_events SET published_at = ? WHERE id = ?")
                 .param(OffsetDateTime.ofInstant(at, ZoneOffset.UTC)).param(id).update();
-    }
-
-    /** Reads the topic from the beginning with a fresh consumer group until the expected number of records arrive. */
-    private static List<ConsumerRecord<String, String>> consume(String fromTopic, int expected) {
-        Map<String, Object> config = Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers(),
-                ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID(),
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
-                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
-                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        List<ConsumerRecord<String, String>> records = new ArrayList<>();
-        try (KafkaConsumer<String, String> consumer = new KafkaConsumer<>(config)) {
-            consumer.subscribe(List.of(fromTopic));
-            await().atMost(Duration.ofSeconds(30)).until(() -> {
-                consumer.poll(Duration.ofMillis(200)).forEach(records::add);
-                return records.size() >= expected;
-            });
-        }
-        return records;
     }
 }

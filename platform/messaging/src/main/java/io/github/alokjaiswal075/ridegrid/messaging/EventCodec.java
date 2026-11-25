@@ -39,7 +39,7 @@ public class EventCodec {
      * @return empty for an event type this build doesn't know; the caller should skip it
      * @throws MalformedEventException if the value isn't a readable envelope
      */
-    public Optional<EventEnvelope<? extends EventPayload>> decode(String value) {
+    public Optional<EventEnvelope<?>> decode(String value) {
         JsonNode tree;
         try {
             tree = json.readTree(value);
