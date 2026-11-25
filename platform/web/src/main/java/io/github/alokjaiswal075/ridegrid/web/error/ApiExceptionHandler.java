@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -30,6 +32,8 @@ import java.util.List;
  *   <li>{@link ApiException}: its own status and code.</li>
  *   <li>Spring MVC's own exceptions (bad JSON, 404, 405...): handled by the superclass, then completed here.</li>
  *   <li>Bean validation failures: 400 {@code VALIDATION_FAILED} with an {@code errors} list.</li>
+ *   <li>Spring Security's 401 and 403 exceptions (from {@code @PreAuthorize}): rethrown, so the security filter chain
+ *   answers them the same way it answers a missing token.</li>
  *   <li>Anything else: 500 {@code INTERNAL_ERROR} with a generic detail. The stack trace goes to the log only.</li>
  * </ul>
  *
@@ -49,6 +53,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ProblemDetail> handleApiException(ApiException ex, HttpServletRequest request) {
         ProblemDetail problem = Problems.of(ex.status(), ex.code(), ex.getMessage());
         return ResponseEntity.status(ex.status()).body(Problems.complete(problem, request));
+    }
+
+    /**
+     * Without this, the catch-all below would turn a method-security denial into a 500. Rethrowing the same exception
+     * tells Spring MVC this advice doesn't handle it, and Spring Security's ExceptionTranslationFilter takes over.
+     */
+    @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+    public void rethrowSecurityException(RuntimeException ex) {
+        throw ex;
     }
 
     @ExceptionHandler(Exception.class)

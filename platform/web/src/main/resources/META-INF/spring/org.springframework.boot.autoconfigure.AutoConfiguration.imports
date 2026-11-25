@@ -1,1 +1,2 @@
 io.github.alokjaiswal075.ridegrid.web.autoconfigure.RideGridWebAutoConfiguration
+io.github.alokjaiswal075.ridegrid.web.autoconfigure.RideGridSecurityAutoConfiguration

@@ -7,7 +7,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Builds RideGrid's RFC 9457 Problem Details: the standard fields plus {@code code} and {@code requestId}.
@@ -59,5 +61,26 @@ public final class Problems {
             problem.setProperty(REQUEST_ID, requestId);
         }
         return problem;
+    }
+
+    /**
+     * The problem as a flat JSON object, extension fields next to the standard ones, for code that writes the body
+     * itself (the security handlers run outside Spring MVC's message converters).
+     */
+    public static Map<String, Object> toMap(ProblemDetail problem) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("type", problem.getType().toString());
+        body.put("title", problem.getTitle());
+        body.put("status", problem.getStatus());
+        if (problem.getDetail() != null) {
+            body.put("detail", problem.getDetail());
+        }
+        if (problem.getInstance() != null) {
+            body.put("instance", problem.getInstance().toString());
+        }
+        if (problem.getProperties() != null) {
+            body.putAll(problem.getProperties());
+        }
+        return body;
     }
 }

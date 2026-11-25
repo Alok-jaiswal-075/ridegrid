@@ -1,0 +1,5 @@
+ridegrid:
+  security:
+    internal-token: test-internal-token
+    public-paths: /public/**
+    query-token-paths: /stream
