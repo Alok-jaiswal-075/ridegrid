@@ -1,0 +1,38 @@
+# Build output
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+*.log
+
+# Maven
+.flattened-pom.xml
+dependency-reduced-pom.xml
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+bin/
+out/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local configuration and secrets (see .env.example)
+.env
+.env.*
+!.env.example
+deploy/secrets/
+*.pem
+*.key
+
+# Simulator output
+tools/simulator/out/
