@@ -24,6 +24,7 @@
 
     <modules>
         <module>platform/contracts</module>
+        <module>platform/web</module>
     </modules>
 
     <properties>
