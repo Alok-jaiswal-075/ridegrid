@@ -22,6 +22,10 @@
     <description>Ride-hailing backend: quotes, trips, dispatch with driver offers, and live updates</description>
     <url>https://github.com/Alok-jaiswal-075/ridegrid</url>
 
+    <modules>
+        <module>platform/contracts</module>
+    </modules>
+
     <properties>
         <java.version>25</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
