@@ -9,6 +9,7 @@ import io.micrometer.core.instrument.Metrics;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
@@ -25,7 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 
 /**
- * The transactional outbox, for services that have both a database and Kafka (trip and dispatch).
+ * The transactional outbox, for services that have both a database and Kafka (trip and dispatch). A service with
+ * both that publishes nothing (driver-service) sets {@code ridegrid.outbox.enabled=false}.
  *
  * <p>It is a top-level auto-configuration rather than a nested class on purpose: Spring Boot keeps classes listed in
  * {@code AutoConfiguration.imports} out of component scanning, but not their nested classes, so a nested
@@ -40,6 +42,7 @@ import java.time.Clock;
                 KafkaAutoConfiguration.class},
         afterName = "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration")
 @ConditionalOnBean({JdbcClient.class, PlatformTransactionManager.class, KafkaTemplate.class})
+@ConditionalOnBooleanProperty(name = "ridegrid.outbox.enabled", matchIfMissing = true)
 @EnableConfigurationProperties(OutboxProperties.class)
 public class OutboxAutoConfiguration {
 

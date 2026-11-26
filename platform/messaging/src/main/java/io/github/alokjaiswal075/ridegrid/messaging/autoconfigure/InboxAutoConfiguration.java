@@ -5,6 +5,7 @@ import io.github.alokjaiswal075.ridegrid.messaging.inbox.InboxHandler;
 import io.github.alokjaiswal075.ridegrid.messaging.inbox.InboxProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration;
@@ -18,7 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 
 /**
- * The idempotent-consumer inbox, for services that consume events and have a database (trip and dispatch).
+ * The idempotent-consumer inbox, for services that consume events and have a database (trip and dispatch). A
+ * consumer whose effects are idempotent by themselves (driver-service) sets {@code ridegrid.inbox.enabled=false}.
  */
 @AutoConfiguration(
         after = {
@@ -28,6 +30,7 @@ import java.time.Clock;
                 TransactionAutoConfiguration.class},
         afterName = "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration")
 @ConditionalOnBean({JdbcClient.class, PlatformTransactionManager.class})
+@ConditionalOnBooleanProperty(name = "ridegrid.inbox.enabled", matchIfMissing = true)
 @EnableConfigurationProperties(InboxProperties.class)
 public class InboxAutoConfiguration {
 
