@@ -1,0 +1,39 @@
+# A rider's trip through the gateway (environment "local"). Log in as the rider with http/identity.http first;
+# it stores {{riderToken}}.
+
+### Price a ride from MG Road to Koramangala (held for two minutes)
+POST {{baseUrl}}/api/trips/quotes
+Authorization: Bearer {{riderToken}}
+Content-Type: application/json
+
+{
+  "pickup": { "lat": 12.9756, "lng": 77.6050 },
+  "dropoff": { "lat": 12.9352, "lng": 77.6245 }
+}
+
+> {% client.global.set("quoteId", response.body.quoteId); %}
+
+### Request the trip. Send it twice: the same Idempotency-Key gives the same trip (201, then 200)
+POST {{baseUrl}}/api/trips
+Authorization: Bearer {{riderToken}}
+Content-Type: application/json
+Idempotency-Key: {{quoteId}}
+
+{ "quoteId": "{{quoteId}}" }
+
+> {% client.global.set("tripId", response.body.id); %}
+
+### The trip
+GET {{baseUrl}}/api/trips/{{tripId}}
+Authorization: Bearer {{riderToken}}
+
+### My trips, newest first
+GET {{baseUrl}}/api/trips?page=0&size=10
+Authorization: Bearer {{riderToken}}
+
+### Cancel it (allowed until the ride starts)
+POST {{baseUrl}}/api/trips/{{tripId}}/cancel
+Authorization: Bearer {{riderToken}}
+Content-Type: application/json
+
+{ "reason": "Plans changed" }
