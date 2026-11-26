@@ -26,6 +26,7 @@
         <module>platform/contracts</module>
         <module>platform/web</module>
         <module>platform/messaging</module>
+        <module>services/identity-service</module>
     </modules>
 
     <properties>
