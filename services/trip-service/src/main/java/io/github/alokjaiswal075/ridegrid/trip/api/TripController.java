@@ -9,6 +9,8 @@ import io.github.alokjaiswal075.ridegrid.trip.app.TripRequests;
 import io.github.alokjaiswal075.ridegrid.trip.domain.Quote;
 import io.github.alokjaiswal075.ridegrid.web.security.Caller;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -79,6 +82,15 @@ public class TripController {
         TripRequests.Outcome outcome = requests.request(caller.userId(), key, request.quoteId());
         return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(TripResponse.from(outcome.trip()));
+    }
+
+    /** The caller's trips, newest first. */
+    @GetMapping
+    @PreAuthorize("hasAnyRole('RIDER', 'DRIVER')")
+    public PageResponse<TripResponse> history(@RequestParam(defaultValue = "0") @Min(0) int page,
+                                              @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+                                              Caller caller) {
+        return PageResponse.of(queries.history(caller, page, size), TripResponse::from);
     }
 
     /** The trip's rider or driver, or an admin. */
