@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6380}
   cloud:
     gateway:
       server:
@@ -11,28 +15,76 @@ spring:
           httpclient:
             connect-timeout: 2000
             response-timeout: 10s
-          # Each route sends a path to the service that owns it, unchanged
+          # Each route sends a path to the service that owns it, unchanged. The first matching route wins, so the
+          # narrow routes with their own rate limits come before the broad ones.
+          # Rate limits are token buckets in Redis: refilled at replenishRate per second, holding at most
+          # burstCapacity. Callers are told apart by token subject, or by IP when anonymous (CallerKeyResolver).
           routes:
+            - id: login
+              uri: ${IDENTITY_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/token
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    # Slows down password guessing from one address
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 5
             - id: identity
               uri: ${IDENTITY_URL:http://localhost:8081}
               predicates:
                 - Path=/api/auth/**,/api/users/**,/.well-known/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
+            - id: driver-location
+              uri: ${DRIVER_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/drivers/me/location
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    # Apps ping every 3 s; this leaves room for retries but not for a runaway client
+                    redis-rate-limiter.replenishRate: 5
+                    redis-rate-limiter.burstCapacity: 10
             - id: driver
               uri: ${DRIVER_URL:http://localhost:8082}
               predicates:
                 - Path=/api/drivers/**,/api/admin/drivers/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
             - id: trip
               uri: ${TRIP_URL:http://localhost:8083}
               predicates:
                 - Path=/api/trips/**,/api/admin/trips/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
             - id: dispatch
               uri: ${DISPATCH_URL:http://localhost:8084}
               predicates:
                 - Path=/api/dispatch/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
             - id: notification
               uri: ${NOTIFICATION_URL:http://localhost:8085}
               predicates:
                 - Path=/api/notifications/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 20
+                    redis-rate-limiter.burstCapacity: 40
               metadata:
                 # An SSE stream stays open for as long as the client listens
                 response-timeout: -1

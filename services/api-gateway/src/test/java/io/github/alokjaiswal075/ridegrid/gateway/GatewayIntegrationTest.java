@@ -3,8 +3,10 @@ package io.github.alokjaiswal075.ridegrid.gateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 
 import java.io.IOException;
 import java.net.URI;
@@ -15,11 +17,18 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Base for the gateway ITs: the real gateway on a random port, five stub services behind it, and a stub JWKS.
- * They live for the whole run, so every IT class shares one Spring context.
+ * Base for the gateway ITs: the real gateway on a random port, five stub services behind it, a stub JWKS and a Redis
+ * container for the rate limits. They live for the whole run, so every IT class shares one Spring context.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 abstract class GatewayIntegrationTest {
+
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
+
+    static {
+        REDIS.start();
+    }
 
     static final Map<String, StubBackend> BACKENDS = Map.of(
             "identity", StubBackend.start("identity"),
