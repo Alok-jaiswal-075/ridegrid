@@ -7,6 +7,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -25,9 +26,16 @@ public class LiveDriverStore {
     /** Outcome of {@code ping.lua}. */
     public enum PingResult { RECORDED, OFFLINE }
 
+    /** One search hit. */
+    public record NearbyDriver(UUID driverId, GeoPoint position, int distanceMeters) {
+    }
+
     private static final RedisScript<Long> ONLINE = script("online");
     private static final RedisScript<Long> PING = script("ping");
     private static final RedisScript<Long> OFFLINE = script("offline");
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static final RedisScript<List<List<String>>> NEARBY =
+            (RedisScript) RedisScript.of(new ClassPathResource("redis/nearby.lua"), List.class);
 
     private static final List<String> POSITION_KEYS =
             List.of(DriverKeys.AVAILABLE, DriverKeys.ONLINE, DriverKeys.SEEN, DriverKeys.STATE);
@@ -50,6 +58,22 @@ public class LiveDriverStore {
 
     public void offline(UUID driverId) {
         run(OFFLINE, DriverKeys.ALL, driverId.toString());
+    }
+
+    /** Available drivers who pinged within {@code staleAfter}, nearest first. */
+    public List<NearbyDriver> nearby(GeoPoint from, int radiusMeters, int limit, Duration staleAfter) {
+        List<List<String>> rows = redis.execute(NEARBY, List.of(DriverKeys.AVAILABLE, DriverKeys.SEEN),
+                lng(from), lat(from), Integer.toString(radiusMeters), Integer.toString(limit),
+                Long.toString(staleAfter.toMillis()));
+        if (rows == null) {
+            return List.of();
+        }
+        return rows.stream()
+                .map(row -> new NearbyDriver(
+                        UUID.fromString(row.get(0)),
+                        new GeoPoint(Double.parseDouble(row.get(3)), Double.parseDouble(row.get(2))),
+                        (int) Math.round(Double.parseDouble(row.get(1)))))
+                .toList();
     }
 
     public DriverState state(UUID driverId) {
