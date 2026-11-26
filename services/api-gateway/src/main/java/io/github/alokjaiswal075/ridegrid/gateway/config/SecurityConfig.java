@@ -45,6 +45,11 @@ public class SecurityConfig {
     }
 
     @Bean
+    public WebFilter requestIdFilter() {
+        return new RequestIdFilter();
+    }
+
+    @Bean
     public WebFilter internalPathBlocker() {
         return new InternalPathBlocker();
     }

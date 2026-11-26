@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A stand-in for one service: answers every request with what it received, as JSON, and remembers the last request.
+ * Like a real service, it echoes the X-Request-Id it was given.
  */
 final class StubBackend implements AutoCloseable {
 
@@ -48,6 +49,9 @@ final class StubBackend implements AutoCloseable {
             answer.put("body", received.body());
             byte[] bytes = JsonMapper.shared().writeValueAsBytes(answer);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            if (headers.containsKey("x-request-id")) {
+                exchange.getResponseHeaders().add("X-Request-Id", headers.get("x-request-id"));
+            }
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();

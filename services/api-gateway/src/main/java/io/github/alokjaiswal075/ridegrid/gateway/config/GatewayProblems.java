@@ -32,7 +32,7 @@ public final class GatewayProblems {
         body.put("detail", detail);
         body.put("instance", exchange.getRequest().getPath().value());
         body.put("code", code);
-        String requestId = exchange.getRequest().getHeaders().getFirst("X-Request-Id");
+        String requestId = exchange.getRequest().getHeaders().getFirst(RequestIdFilter.HEADER);
         if (requestId != null) {
             body.put("requestId", requestId);
         }
