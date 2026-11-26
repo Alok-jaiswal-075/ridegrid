@@ -5,8 +5,11 @@ import io.github.alokjaiswal075.ridegrid.trip.domain.TripStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface TripRepository extends JpaRepository<Trip, UUID> {
@@ -18,4 +21,8 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
     Page<Trip> findByDriverIdOrderByRequestedAtDesc(UUID driverId, Pageable page);
 
     Page<Trip> findByStatusInOrderByRequestedAtDesc(Collection<TripStatus> statuses, Pageable page);
+
+    /** Trips sitting in one of these statuses since before the cutoff, oldest first (trips_status_updated_idx). */
+    @Query("select t.id from Trip t where t.status in :statuses and t.updatedAt < :cutoff order by t.updatedAt")
+    List<UUID> findIdsStuckSince(Collection<TripStatus> statuses, Instant cutoff, Pageable page);
 }

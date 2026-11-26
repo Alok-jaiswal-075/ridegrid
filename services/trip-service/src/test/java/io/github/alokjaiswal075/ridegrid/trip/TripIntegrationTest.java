@@ -10,7 +10,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** Base for trip-service ITs: containers for the whole run and one shared Spring context. */
 @SpringBootTest(properties = {
         "ridegrid.security.internal-token=" + TripIntegrationTest.INTERNAL_TOKEN,
-        "logging.level.org.apache.kafka=WARN"})
+        "logging.level.org.apache.kafka=WARN",
+        // Tests run the stale-trip sweep themselves, with backdated timestamps
+        "ridegrid.trip.stale.sweep-enabled=false"})
 public abstract class TripIntegrationTest {
 
     static final String INTERNAL_TOKEN = "test-internal-token";
