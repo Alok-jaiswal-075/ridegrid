@@ -30,6 +30,10 @@ logging:
     correlation: "[%X{requestId:-}] "
 
 ridegrid:
+  identity:
+    private-key-location: ${JWT_PRIVATE_KEY:deploy/secrets/jwt-private.pem}
+    admin-email: ${RIDEGRID_ADMIN_EMAIL:}
+    admin-password: ${RIDEGRID_ADMIN_PASSWORD:}
   security:
     public-paths: /api/auth/**, /.well-known/**
     internal-token: ${INTERNAL_API_TOKEN:}
