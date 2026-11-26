@@ -1,8 +1,8 @@
 package io.github.alokjaiswal075.ridegrid.web;
 
+import io.github.alokjaiswal075.ridegrid.security.RideGridJwt;
 import io.github.alokjaiswal075.ridegrid.web.error.ApiException;
 import io.github.alokjaiswal075.ridegrid.web.security.Caller;
-import io.github.alokjaiswal075.ridegrid.web.security.RideGridJwt;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;

@@ -1,5 +1,6 @@
 package io.github.alokjaiswal075.ridegrid.web.security;
 
+import io.github.alokjaiswal075.ridegrid.security.TokenClaims;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 

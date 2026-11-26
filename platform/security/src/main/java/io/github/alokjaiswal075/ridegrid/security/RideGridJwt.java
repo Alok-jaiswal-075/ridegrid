@@ -1,4 +1,4 @@
-package io.github.alokjaiswal075.ridegrid.web.security;
+package io.github.alokjaiswal075.ridegrid.security;
 
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;

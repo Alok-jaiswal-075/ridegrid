@@ -1,10 +1,10 @@
 package io.github.alokjaiswal075.ridegrid.web.autoconfigure;
 
+import io.github.alokjaiswal075.ridegrid.security.RideGridJwt;
 import io.github.alokjaiswal075.ridegrid.web.security.CallerArgumentResolver;
 import io.github.alokjaiswal075.ridegrid.web.security.InternalTokenFilter;
 import io.github.alokjaiswal075.ridegrid.web.security.PathAwareBearerTokenResolver;
 import io.github.alokjaiswal075.ridegrid.web.security.ProblemSecurityHandler;
-import io.github.alokjaiswal075.ridegrid.web.security.RideGridJwt;
 import io.github.alokjaiswal075.ridegrid.web.security.RideGridSecurityProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

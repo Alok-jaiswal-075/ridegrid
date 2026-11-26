@@ -3,7 +3,7 @@ package io.github.alokjaiswal075.ridegrid.identity.app;
 import io.github.alokjaiswal075.ridegrid.identity.config.IdentityProperties;
 import io.github.alokjaiswal075.ridegrid.identity.domain.User;
 import io.github.alokjaiswal075.ridegrid.identity.infra.UserRepository;
-import io.github.alokjaiswal075.ridegrid.web.security.Role;
+import io.github.alokjaiswal075.ridegrid.security.Role;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;

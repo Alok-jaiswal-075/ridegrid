@@ -5,7 +5,7 @@ import io.github.alokjaiswal075.ridegrid.identity.app.Login;
 import io.github.alokjaiswal075.ridegrid.identity.app.Registration;
 import io.github.alokjaiswal075.ridegrid.identity.domain.User;
 import io.github.alokjaiswal075.ridegrid.identity.infra.UserRepository;
-import io.github.alokjaiswal075.ridegrid.web.security.Role;
+import io.github.alokjaiswal075.ridegrid.security.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,4 +1,4 @@
-package io.github.alokjaiswal075.ridegrid.web.security;
+package io.github.alokjaiswal075.ridegrid.security;
 
 /**
  * The roles a RideGrid user can have. The token's {@code role} claim holds the name, and Spring Security sees it as

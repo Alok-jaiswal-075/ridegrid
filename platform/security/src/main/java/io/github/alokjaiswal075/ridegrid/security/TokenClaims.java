@@ -1,4 +1,4 @@
-package io.github.alokjaiswal075.ridegrid.web.security;
+package io.github.alokjaiswal075.ridegrid.security;
 
 /**
  * Claim names and the issuer of RideGrid access tokens, shared by identity-service (which signs them) and every

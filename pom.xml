@@ -24,6 +24,7 @@
 
     <modules>
         <module>platform/contracts</module>
+        <module>platform/security</module>
         <module>platform/web</module>
         <module>platform/messaging</module>
         <module>services/identity-service</module>
@@ -41,6 +42,11 @@
             <dependency>
                 <groupId>io.github.alokjaiswal075</groupId>
                 <artifactId>ridegrid-contracts</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.alokjaiswal075</groupId>
+                <artifactId>ridegrid-security</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

@@ -1,5 +1,7 @@
 package io.github.alokjaiswal075.ridegrid.web.security;
 
+import io.github.alokjaiswal075.ridegrid.security.Role;
+import io.github.alokjaiswal075.ridegrid.security.TokenClaims;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.Objects;
@@ -23,7 +25,7 @@ public record Caller(UUID userId, Role role, String name) {
         Objects.requireNonNull(role, "role");
     }
 
-    /** Reads a token that {@link RideGridClaimsValidator} has already accepted. */
+    /** Reads a token whose claims the RideGrid validator has already accepted (a UUID subject, a known role). */
     public static Caller from(Jwt jwt) {
         return new Caller(
                 UUID.fromString(jwt.getSubject()),

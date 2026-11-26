@@ -2,8 +2,8 @@ package io.github.alokjaiswal075.ridegrid.identity.api;
 
 import io.github.alokjaiswal075.ridegrid.identity.app.CurrentUser;
 import io.github.alokjaiswal075.ridegrid.identity.domain.User;
+import io.github.alokjaiswal075.ridegrid.security.Role;
 import io.github.alokjaiswal075.ridegrid.web.security.Caller;
-import io.github.alokjaiswal075.ridegrid.web.security.Role;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;

@@ -3,7 +3,7 @@ package io.github.alokjaiswal075.ridegrid.identity.api;
 import io.github.alokjaiswal075.ridegrid.identity.app.Login;
 import io.github.alokjaiswal075.ridegrid.identity.app.Registration;
 import io.github.alokjaiswal075.ridegrid.identity.app.TokenIssuer;
-import io.github.alokjaiswal075.ridegrid.web.security.Role;
+import io.github.alokjaiswal075.ridegrid.security.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
