@@ -1,0 +1,58 @@
+# A driver's shift through the gateway (environment "local"). Register and log in with http/identity.http first,
+# or run the first two requests here.
+
+### Register a driver
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "driver@example.com",
+  "password": "driver-password",
+  "displayName": "Ravi",
+  "role": "DRIVER"
+}
+
+### Log in as the driver
+POST {{baseUrl}}/api/auth/token
+Content-Type: application/json
+
+{
+  "email": "driver@example.com",
+  "password": "driver-password"
+}
+
+> {% client.global.set("driverToken", response.body.accessToken); %}
+
+### Save the vehicle (needed before going online)
+PUT {{baseUrl}}/api/drivers/me/profile
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{
+  "vehicleMake": "Maruti",
+  "vehicleModel": "Dzire",
+  "vehicleColor": "White",
+  "plateNumber": "KA 01 AB 1234"
+}
+
+### Go online at MG Road, Bengaluru
+POST {{baseUrl}}/api/drivers/me/online
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{ "lat": 12.9756, "lng": 77.6050 }
+
+### Send a location ping (apps do this every 3 s; a driver silent for 60 s is taken off the map)
+POST {{baseUrl}}/api/drivers/me/location
+Authorization: Bearer {{driverToken}}
+Content-Type: application/json
+
+{ "lat": 12.9760, "lng": 77.6055 }
+
+### Where am I in my shift?
+GET {{baseUrl}}/api/drivers/me
+Authorization: Bearer {{driverToken}}
+
+### Go offline
+POST {{baseUrl}}/api/drivers/me/offline
+Authorization: Bearer {{driverToken}}

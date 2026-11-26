@@ -160,6 +160,37 @@ services:
       retries: 30
       start_period: 15s
 
+  driver-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: deploy/docker/service.Dockerfile
+      args:
+        MODULE: services/driver-service
+    image: ridegrid/driver-service:dev
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/driver
+      DB_USERNAME: driver
+      DB_PASSWORD: ${DRIVER_DB_PASSWORD:?run make env first}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?run make env first}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
 volumes:
   postgres-data:
   redis-data:
