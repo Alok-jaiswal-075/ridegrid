@@ -35,6 +35,11 @@ public class QuoteStore {
                 .map(value -> json.readValue(value, Quote.class));
     }
 
+    /** A quote buys one trip. */
+    public void delete(UUID quoteId) {
+        redis.delete(key(quoteId));
+    }
+
     static String key(UUID quoteId) {
         return PREFIX + quoteId;
     }

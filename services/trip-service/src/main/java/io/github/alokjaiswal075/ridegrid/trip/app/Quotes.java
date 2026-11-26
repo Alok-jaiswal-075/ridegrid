@@ -42,6 +42,10 @@ public class Quotes {
         return quote;
     }
 
+    public void use(UUID quoteId) {
+        store.delete(quoteId);
+    }
+
     /** The rider's own quote while it's still valid; another rider's quote counts as missing. */
     public Optional<Quote> find(UUID riderId, UUID quoteId) {
         return store.find(quoteId).filter(quote -> quote.riderId().equals(riderId));

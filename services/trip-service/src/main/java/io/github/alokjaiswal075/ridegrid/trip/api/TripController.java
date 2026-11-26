@@ -3,13 +3,20 @@ package io.github.alokjaiswal075.ridegrid.trip.api;
 import io.github.alokjaiswal075.ridegrid.contracts.GeoPoint;
 import io.github.alokjaiswal075.ridegrid.contracts.Money;
 import io.github.alokjaiswal075.ridegrid.trip.app.Quotes;
+import io.github.alokjaiswal075.ridegrid.trip.app.TripQueries;
+import io.github.alokjaiswal075.ridegrid.trip.app.TripRequests;
 import io.github.alokjaiswal075.ridegrid.trip.domain.Quote;
 import io.github.alokjaiswal075.ridegrid.web.security.Caller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,10 +28,19 @@ import java.util.UUID;
 @RequestMapping("/api/trips")
 public class TripController {
 
-    private final Quotes quotes;
+    public static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
-    public TripController(Quotes quotes) {
+    private final Quotes quotes;
+    private final TripRequests requests;
+    private final TripQueries queries;
+
+    public TripController(Quotes quotes, TripRequests requests, TripQueries queries) {
         this.quotes = quotes;
+        this.requests = requests;
+        this.queries = queries;
+    }
+
+    public record TripRequest(@NotNull UUID quoteId) {
     }
 
     public record QuoteRequest(@NotNull @Valid LocationRequest pickup, @NotNull @Valid LocationRequest dropoff) {
@@ -45,5 +61,22 @@ public class TripController {
     public QuoteResponse quote(@Valid @RequestBody QuoteRequest request, Caller caller) {
         return QuoteResponse.from(quotes.quote(caller.userId(), request.pickup().toGeoPoint(),
                 request.dropoff().toGeoPoint()));
+    }
+
+    /** 201 with the new trip; 200 with the same trip when the Idempotency-Key was already used. */
+    @PostMapping
+    @PreAuthorize("hasRole('RIDER')")
+    public ResponseEntity<TripResponse> request(@Valid @RequestBody TripRequest request,
+                                                @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+                                                Caller caller) {
+        TripRequests.Outcome outcome = requests.request(caller.userId(), key, request.quoteId());
+        return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(TripResponse.from(outcome.trip()));
+    }
+
+    /** The trip's rider or driver, or an admin. */
+    @GetMapping("/{tripId}")
+    public TripResponse get(@PathVariable UUID tripId, Caller caller) {
+        return TripResponse.from(queries.visibleTo(caller, tripId));
     }
 }
