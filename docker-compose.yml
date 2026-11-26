@@ -93,6 +93,38 @@ services:
     mem_limit: 768m
     restart: unless-stopped
 
+  api-gateway:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: deploy/docker/service.Dockerfile
+      args:
+        MODULE: services/api-gateway
+    image: ridegrid/api-gateway:dev
+    environment:
+      IDENTITY_URL: http://identity-service:8081
+      DRIVER_URL: http://driver-service:8082
+      TRIP_URL: http://trip-service:8083
+      DISPATCH_URL: http://dispatch-service:8084
+      NOTIFICATION_URL: http://notification-service:8085
+      JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    # The only service published on the host
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8000}:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      identity-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
   identity-service:
     <<: *java-service
     build:

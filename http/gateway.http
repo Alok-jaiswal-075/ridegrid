@@ -1,0 +1,25 @@
+# What the gateway refuses before a service ever sees the request. Run against environment "local".
+# Each response carries an X-Request-Id; error bodies repeat it as "requestId".
+
+### No token: 401 UNAUTHORIZED
+GET {{baseUrl}}/api/users/me
+
+### A token that isn't a RideGrid token: 401 INVALID_TOKEN
+GET {{baseUrl}}/api/users/me
+Authorization: Bearer not.a.token
+
+### Service-to-service endpoints don't exist from outside: 404
+GET {{baseUrl}}/internal/drivers/nearby?lat=12.97&lng=77.59&radiusKm=3&limit=10
+
+### Your own request id is kept if it's well formed
+GET {{baseUrl}}/.well-known/jwks.json
+X-Request-Id: my-debug-request-1
+
+### Login allows a burst of 5 per address, then 1 per second: send this 6 times quickly to see a 429
+POST {{baseUrl}}/api/auth/token
+Content-Type: application/json
+
+{
+  "email": "rider@example.com",
+  "password": "wrong-password"
+}
