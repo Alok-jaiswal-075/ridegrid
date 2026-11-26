@@ -39,6 +39,7 @@ public class LiveDriverStore {
     private static final RedisScript<Long> HOLD = script("hold");
     private static final RedisScript<Long> RELEASE = script("release");
     private static final RedisScript<Long> CONFIRM = script("confirm");
+    private static final RedisScript<Long> END_TRIP = script("end-trip");
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static final RedisScript<List<List<String>>> NEARBY =
             (RedisScript) RedisScript.of(new ClassPathResource("redis/nearby.lua"), List.class);
@@ -105,6 +106,12 @@ public class LiveDriverStore {
     public boolean confirm(UUID driverId, UUID offerId, UUID tripId) {
         return run(CONFIRM, List.of(DriverKeys.STATE, DriverKeys.HOLDS),
                 driverId.toString(), offerId.toString(), tripId.toString()) == 1;
+    }
+
+    /** @return false if the driver isn't held for or driving this trip, so a repeated event changes nothing */
+    public boolean endTrip(UUID driverId, UUID tripId, Duration staleAfter) {
+        return run(END_TRIP, DriverKeys.ALL, driverId.toString(), tripId.toString(),
+                Long.toString(staleAfter.toMillis())) == 1;
     }
 
     public DriverState state(UUID driverId) {
