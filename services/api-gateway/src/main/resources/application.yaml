@@ -46,3 +46,7 @@ management:
     health:
       probes:
         enabled: true
+
+ridegrid:
+  security:
+    jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
