@@ -1,0 +1,85 @@
+package io.github.alokjaiswal075.ridegrid.driver.infra;
+
+import io.github.alokjaiswal075.ridegrid.contracts.GeoPoint;
+import io.github.alokjaiswal075.ridegrid.driver.domain.DriverState;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Live driver state in Redis. Every change runs one Lua script from {@code src/main/resources/redis}, so the check
+ * and the change happen as one step that nothing can interleave with.
+ */
+@Component
+public class LiveDriverStore {
+
+    /** Outcome of {@code online.lua}. */
+    public enum OnlineResult { CAME_ONLINE, ALREADY_ONLINE }
+
+    /** Outcome of {@code ping.lua}. */
+    public enum PingResult { RECORDED, OFFLINE }
+
+    private static final RedisScript<Long> ONLINE = script("online");
+    private static final RedisScript<Long> PING = script("ping");
+    private static final RedisScript<Long> OFFLINE = script("offline");
+
+    private static final List<String> POSITION_KEYS =
+            List.of(DriverKeys.AVAILABLE, DriverKeys.ONLINE, DriverKeys.SEEN, DriverKeys.STATE);
+
+    private final StringRedisTemplate redis;
+
+    public LiveDriverStore(StringRedisTemplate redis) {
+        this.redis = redis;
+    }
+
+    public OnlineResult online(UUID driverId, GeoPoint position) {
+        long result = run(ONLINE, POSITION_KEYS, driverId.toString(), lng(position), lat(position));
+        return result == 1 ? OnlineResult.CAME_ONLINE : OnlineResult.ALREADY_ONLINE;
+    }
+
+    public PingResult ping(UUID driverId, GeoPoint position) {
+        long result = run(PING, POSITION_KEYS, driverId.toString(), lng(position), lat(position));
+        return result == 1 ? PingResult.RECORDED : PingResult.OFFLINE;
+    }
+
+    public void offline(UUID driverId) {
+        run(OFFLINE, DriverKeys.ALL, driverId.toString());
+    }
+
+    public DriverState state(UUID driverId) {
+        Object stored = redis.opsForHash().get(DriverKeys.STATE, driverId.toString());
+        return DriverState.parse((String) stored);
+    }
+
+    public Optional<Instant> lastSeen(UUID driverId) {
+        Double millis = redis.opsForZSet().score(DriverKeys.SEEN, driverId.toString());
+        return Optional.ofNullable(millis).map(ms -> Instant.ofEpochMilli(ms.longValue()));
+    }
+
+    private long run(RedisScript<Long> script, List<String> keys, String... args) {
+        Long result = redis.execute(script, keys, (Object[]) args);
+        if (result == null) {
+            throw new IllegalStateException("Redis script returned nothing");
+        }
+        return result;
+    }
+
+    /** Redis GEO takes longitude first. */
+    private static String lng(GeoPoint position) {
+        return Double.toString(position.lng());
+    }
+
+    private static String lat(GeoPoint position) {
+        return Double.toString(position.lat());
+    }
+
+    private static RedisScript<Long> script(String name) {
+        return RedisScript.of(new ClassPathResource("redis/" + name + ".lua"), Long.class);
+    }
+}

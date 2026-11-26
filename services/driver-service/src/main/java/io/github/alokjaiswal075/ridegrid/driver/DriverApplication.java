@@ -2,6 +2,7 @@ package io.github.alokjaiswal075.ridegrid.driver;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * driver-service: owns everything about the supply side. Profiles live in Postgres. Live state (where each online
@@ -9,6 +10,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * atomic Lua script.
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class DriverApplication {
 
     public static void main(String[] args) {

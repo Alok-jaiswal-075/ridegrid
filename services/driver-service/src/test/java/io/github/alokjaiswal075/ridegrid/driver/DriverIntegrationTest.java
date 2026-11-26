@@ -2,6 +2,8 @@ package io.github.alokjaiswal075.ridegrid.driver;
 
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Base for driver-service ITs: containers for the whole run and one shared Spring context. */
@@ -11,7 +13,10 @@ public abstract class DriverIntegrationTest {
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
+    @ServiceConnection(name = "redis")
+    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
+
     static {
-        POSTGRES.start();
+        Startables.deepStart(POSTGRES, REDIS).join();
     }
 }
