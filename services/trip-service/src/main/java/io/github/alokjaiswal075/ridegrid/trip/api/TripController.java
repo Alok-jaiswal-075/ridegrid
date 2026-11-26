@@ -3,12 +3,14 @@ package io.github.alokjaiswal075.ridegrid.trip.api;
 import io.github.alokjaiswal075.ridegrid.contracts.GeoPoint;
 import io.github.alokjaiswal075.ridegrid.contracts.Money;
 import io.github.alokjaiswal075.ridegrid.trip.app.Quotes;
+import io.github.alokjaiswal075.ridegrid.trip.app.TripProgress;
 import io.github.alokjaiswal075.ridegrid.trip.app.TripQueries;
 import io.github.alokjaiswal075.ridegrid.trip.app.TripRequests;
 import io.github.alokjaiswal075.ridegrid.trip.domain.Quote;
 import io.github.alokjaiswal075.ridegrid.web.security.Caller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,11 +35,16 @@ public class TripController {
     private final Quotes quotes;
     private final TripRequests requests;
     private final TripQueries queries;
+    private final TripProgress progress;
 
-    public TripController(Quotes quotes, TripRequests requests, TripQueries queries) {
+    public TripController(Quotes quotes, TripRequests requests, TripQueries queries, TripProgress progress) {
         this.quotes = quotes;
         this.requests = requests;
         this.queries = queries;
+        this.progress = progress;
+    }
+
+    public record CancelRequest(@Size(max = 200) String reason) {
     }
 
     public record TripRequest(@NotNull UUID quoteId) {
@@ -78,5 +85,31 @@ public class TripController {
     @GetMapping("/{tripId}")
     public TripResponse get(@PathVariable UUID tripId, Caller caller) {
         return TripResponse.from(queries.visibleTo(caller, tripId));
+    }
+
+    /** The rider, or the assigned driver, before the ride starts. The body is optional. */
+    @PostMapping("/{tripId}/cancel")
+    public TripResponse cancel(@PathVariable UUID tripId, @Valid @RequestBody(required = false) CancelRequest request,
+                               Caller caller) {
+        String reason = request == null ? null : request.reason();
+        return TripResponse.from(progress.cancel(caller, tripId, reason));
+    }
+
+    @PostMapping("/{tripId}/arrived")
+    @PreAuthorize("hasRole('DRIVER')")
+    public TripResponse arrived(@PathVariable UUID tripId, Caller caller) {
+        return TripResponse.from(progress.arrived(caller, tripId));
+    }
+
+    @PostMapping("/{tripId}/start")
+    @PreAuthorize("hasRole('DRIVER')")
+    public TripResponse start(@PathVariable UUID tripId, Caller caller) {
+        return TripResponse.from(progress.start(caller, tripId));
+    }
+
+    @PostMapping("/{tripId}/complete")
+    @PreAuthorize("hasRole('DRIVER')")
+    public TripResponse complete(@PathVariable UUID tripId, Caller caller) {
+        return TripResponse.from(progress.complete(caller, tripId));
     }
 }
