@@ -129,6 +129,97 @@ public class Trip {
         return trip;
     }
 
+    // ---- The lifecycle. Each method checks the current status first and throws IllegalTransitionException
+    // ---- for a move it doesn't allow, so the table never holds an impossible trip. Driver moves then check the
+    // ---- caller is this trip's driver. (Whether a caller may see the trip at all is checked before, in app/.)
+
+    /** dispatch found a driver who accepted: REQUESTED -> DRIVER_ASSIGNED. */
+    public void assignDriver(UUID driverId, String driverName, String vehicleSummary, Instant now) {
+        requireStatus("be assigned a driver", TripStatus.REQUESTED);
+        this.driverId = Objects.requireNonNull(driverId, "driverId");
+        this.driverName = driverName;
+        this.vehicleSummary = vehicleSummary;
+        this.assignedAt = now;
+        moveTo(TripStatus.DRIVER_ASSIGNED, now);
+    }
+
+    /** The driver reached the pickup: DRIVER_ASSIGNED -> DRIVER_ARRIVED. */
+    public void markArrived(UUID byDriver, Instant now) {
+        requireStatus("mark the driver arrived", TripStatus.DRIVER_ASSIGNED);
+        requireDriver(byDriver);
+        this.arrivedAt = now;
+        moveTo(TripStatus.DRIVER_ARRIVED, now);
+    }
+
+    /** The rider is in the car: DRIVER_ARRIVED -> IN_PROGRESS. */
+    public void start(UUID byDriver, Instant now) {
+        requireStatus("start", TripStatus.DRIVER_ARRIVED);
+        requireDriver(byDriver);
+        this.startedAt = now;
+        moveTo(TripStatus.IN_PROGRESS, now);
+    }
+
+    /** Dropped off: IN_PROGRESS -> COMPLETED. The only way out of IN_PROGRESS. */
+    public void complete(UUID byDriver, Instant now) {
+        requireStatus("complete", TripStatus.IN_PROGRESS);
+        requireDriver(byDriver);
+        this.completedAt = now;
+        this.endedAt = now;
+        moveTo(TripStatus.COMPLETED, now);
+    }
+
+    /**
+     * Ends the trip before it starts. The rider and the system can cancel from REQUESTED, DRIVER_ASSIGNED or
+     * DRIVER_ARRIVED; a driver only once assigned (there is no driver before). Nobody cancels a trip in progress.
+     */
+    public void cancel(CancelledBy by, String reason, Instant now) {
+        Objects.requireNonNull(by, "by");
+        if (by == CancelledBy.DRIVER) {
+            requireStatus("be cancelled by the driver", TripStatus.DRIVER_ASSIGNED, TripStatus.DRIVER_ARRIVED);
+        } else {
+            requireStatus("be cancelled", TripStatus.REQUESTED, TripStatus.DRIVER_ASSIGNED, TripStatus.DRIVER_ARRIVED);
+        }
+        this.cancelledBy = by;
+        this.cancelReason = reason == null || reason.isBlank() ? null : reason.strip();
+        this.endedAt = now;
+        moveTo(TripStatus.CANCELLED, now);
+    }
+
+    /** dispatch gave up finding a driver: REQUESTED -> UNFULFILLED. */
+    public void markUnfulfilled(Instant now) {
+        requireStatus("become unfulfilled", TripStatus.REQUESTED);
+        this.endedAt = now;
+        moveTo(TripStatus.UNFULFILLED, now);
+    }
+
+    public boolean isRider(UUID userId) {
+        return riderId.equals(userId);
+    }
+
+    public boolean isDriver(UUID userId) {
+        return driverId != null && driverId.equals(userId);
+    }
+
+    private void requireStatus(String action, TripStatus... allowed) {
+        for (TripStatus candidate : allowed) {
+            if (status == candidate) {
+                return;
+            }
+        }
+        throw new IllegalTransitionException(id, status, action);
+    }
+
+    private void requireDriver(UUID userId) {
+        if (!isDriver(userId)) {
+            throw new NotTripParticipantException(id, userId);
+        }
+    }
+
+    private void moveTo(TripStatus next, Instant now) {
+        this.status = next;
+        this.updatedAt = now;
+    }
+
     public UUID id() {
         return id;
     }
