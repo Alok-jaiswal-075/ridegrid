@@ -1,6 +1,8 @@
 package io.github.alokjaiswal075.ridegrid.identity.api;
 
+import io.github.alokjaiswal075.ridegrid.identity.app.Login;
 import io.github.alokjaiswal075.ridegrid.identity.app.Registration;
+import io.github.alokjaiswal075.ridegrid.identity.app.TokenIssuer;
 import io.github.alokjaiswal075.ridegrid.web.security.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -16,15 +18,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Public endpoints: anyone may sign up (and, from the next step, log in). */
+/** Public endpoints: anyone may sign up and log in. */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final Registration registration;
+    private final Login login;
 
-    public AuthController(Registration registration) {
+    public AuthController(Registration registration, Login login) {
         this.registration = registration;
+        this.login = login;
     }
 
     public record RegisterRequest(
@@ -37,11 +41,23 @@ public class AuthController {
     public record RegisterResponse(UUID userId) {
     }
 
+    public record TokenRequest(@NotBlank String email, @NotBlank String password) {
+    }
+
+    public record TokenResponse(String accessToken, String tokenType, long expiresIn) {
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
         UUID userId = registration.register(request.email(), request.password(), request.displayName(),
                 request.role());
         return new RegisterResponse(userId);
+    }
+
+    @PostMapping("/token")
+    public TokenResponse token(@Valid @RequestBody TokenRequest request) {
+        TokenIssuer.IssuedToken token = login.login(request.email(), request.password());
+        return new TokenResponse(token.value(), "Bearer", token.expiresInSeconds());
     }
 }
