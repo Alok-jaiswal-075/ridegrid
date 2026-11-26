@@ -70,8 +70,11 @@ class TripRepositoryIT extends TripIntegrationTest {
 
     @Test
     void theOutboxAndInboxTablesExistToo() {
-        assertThat(jdbc.sql("SELECT count(*) FROM outbox_events").query(Integer.class).single()).isZero();
-        assertThat(jdbc.sql("SELECT count(*) FROM processed_events").query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("""
+                        SELECT table_name FROM information_schema.tables
+                        WHERE table_schema = 'public' AND table_name IN ('outbox_events', 'processed_events')
+                        """).query(String.class).list())
+                .containsExactlyInAnyOrder("outbox_events", "processed_events");
     }
 
     private static Trip newTrip(UUID rider, Instant now) {

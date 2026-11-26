@@ -1,5 +1,6 @@
 package io.github.alokjaiswal075.ridegrid.trip.app;
 
+import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.trip.domain.Quote;
 import io.github.alokjaiswal075.ridegrid.trip.domain.Trip;
 import io.github.alokjaiswal075.ridegrid.trip.infra.IdempotencyStore;
@@ -44,14 +45,16 @@ public class TripRequests {
     private final Quotes quotes;
     private final IdempotencyStore idempotency;
     private final TripRepository trips;
+    private final TripEvents events;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
-    public TripRequests(Quotes quotes, IdempotencyStore idempotency, TripRepository trips,
+    public TripRequests(Quotes quotes, IdempotencyStore idempotency, TripRepository trips, TripEvents events,
                         PlatformTransactionManager transactionManager, Clock clock) {
         this.quotes = quotes;
         this.idempotency = idempotency;
         this.trips = trips;
+        this.events = events;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -86,13 +89,16 @@ public class TripRequests {
         Trip trip = Trip.request(riderId, quote.pickup(), quote.dropoff(), quote.distanceMeters(),
                 quote.durationSeconds(), quote.fare(), quote.surgeMultiplier(), clock.instant());
         try {
-            return trips.saveAndFlush(trip);
+            trips.saveAndFlush(trip);
         } catch (DataIntegrityViolationException e) {
             if (violates(e, ONE_ACTIVE_TRIP_INDEX)) {
                 throw ApiException.conflict(ACTIVE_TRIP_EXISTS, "You already have a trip in progress");
             }
             throw e;
         }
+        // Same transaction as the insert: the trip and its announcement commit together or not at all
+        events.record(trip, EventTypes.TRIP_REQUESTED);
+        return trip;
     }
 
     private static boolean violates(DataIntegrityViolationException e, String constraint) {
