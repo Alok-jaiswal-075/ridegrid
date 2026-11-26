@@ -3,14 +3,17 @@ package io.github.alokjaiswal075.ridegrid.driver.infra;
 import io.github.alokjaiswal075.ridegrid.contracts.GeoPoint;
 import io.github.alokjaiswal075.ridegrid.driver.domain.DriverState;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.geo.Point;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -28,6 +31,10 @@ public class LiveDriverStore {
 
     /** Outcome of {@code hold.lua}. */
     public enum HoldResult { HELD, NOT_AVAILABLE, OFFLINE, STALE }
+
+    /** One online driver as the admin map shows them. */
+    public record OnlineDriver(UUID driverId, GeoPoint position, DriverState state, Instant lastSeenAt) {
+    }
 
     /** One search hit. */
     public record NearbyDriver(UUID driverId, GeoPoint position, int distanceMeters) {
@@ -126,6 +133,35 @@ public class LiveDriverStore {
         return ids(redis.execute(SWEEP_HOLDS,
                 List.of(DriverKeys.AVAILABLE, DriverKeys.ONLINE, DriverKeys.STATE, DriverKeys.HOLDS),
                 Integer.toString(batch)));
+    }
+
+    /**
+     * Every driver on the map with position, state and last ping. Read with a few plain commands rather than one
+     * script, so it's a near-instant snapshot, not an atomic one: good enough for a display.
+     */
+    public List<OnlineDriver> onlineDrivers() {
+        Set<String> ids = redis.opsForZSet().range(DriverKeys.ONLINE, 0, -1);
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<String> members = new ArrayList<>(ids);
+        List<Point> positions = redis.opsForGeo().position(DriverKeys.ONLINE, members.toArray(String[]::new));
+        List<Object> states = redis.opsForHash().multiGet(DriverKeys.STATE, new ArrayList<>(members));
+        List<Double> seen = redis.opsForZSet().score(DriverKeys.SEEN, members.toArray());
+        List<OnlineDriver> drivers = new ArrayList<>(members.size());
+        for (int i = 0; i < members.size(); i++) {
+            Point position = positions == null ? null : positions.get(i);
+            if (position == null) {
+                continue;
+            }
+            Double lastSeen = seen == null ? null : seen.get(i);
+            drivers.add(new OnlineDriver(
+                    UUID.fromString(members.get(i)),
+                    new GeoPoint(position.getY(), position.getX()),
+                    DriverState.parse((String) states.get(i)),
+                    lastSeen == null ? null : Instant.ofEpochMilli(lastSeen.longValue())));
+        }
+        return drivers;
     }
 
     public DriverState state(UUID driverId) {
