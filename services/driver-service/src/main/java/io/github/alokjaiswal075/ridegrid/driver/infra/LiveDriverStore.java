@@ -40,9 +40,10 @@ public class LiveDriverStore {
     private static final RedisScript<Long> RELEASE = script("release");
     private static final RedisScript<Long> CONFIRM = script("confirm");
     private static final RedisScript<Long> END_TRIP = script("end-trip");
+    private static final RedisScript<List<String>> SWEEP_SILENT = listScript("sweep-silent");
+    private static final RedisScript<List<String>> SWEEP_HOLDS = listScript("sweep-holds");
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static final RedisScript<List<List<String>>> NEARBY =
-            (RedisScript) RedisScript.of(new ClassPathResource("redis/nearby.lua"), List.class);
+    private static final RedisScript<List<List<String>>> NEARBY = (RedisScript) listScript("nearby");
 
     private static final List<String> POSITION_KEYS =
             List.of(DriverKeys.AVAILABLE, DriverKeys.ONLINE, DriverKeys.SEEN, DriverKeys.STATE);
@@ -114,6 +115,19 @@ public class LiveDriverStore {
                 Long.toString(staleAfter.toMillis())) == 1;
     }
 
+    /** Takes drivers silent for longer than {@code staleAfter} off the map. @return the drivers swept */
+    public List<UUID> sweepSilent(Duration staleAfter, int batch) {
+        return ids(redis.execute(SWEEP_SILENT, DriverKeys.ALL,
+                Long.toString(staleAfter.toMillis()), Integer.toString(batch)));
+    }
+
+    /** Releases holds past their deadline. @return the drivers whose hold expired */
+    public List<UUID> sweepExpiredHolds(int batch) {
+        return ids(redis.execute(SWEEP_HOLDS,
+                List.of(DriverKeys.AVAILABLE, DriverKeys.ONLINE, DriverKeys.STATE, DriverKeys.HOLDS),
+                Integer.toString(batch)));
+    }
+
     public DriverState state(UUID driverId) {
         Object stored = redis.opsForHash().get(DriverKeys.STATE, driverId.toString());
         return DriverState.parse((String) stored);
@@ -141,7 +155,16 @@ public class LiveDriverStore {
         return Double.toString(position.lat());
     }
 
+    private static List<UUID> ids(List<String> raw) {
+        return raw == null ? List.of() : raw.stream().map(UUID::fromString).toList();
+    }
+
     private static RedisScript<Long> script(String name) {
         return RedisScript.of(new ClassPathResource("redis/" + name + ".lua"), Long.class);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static RedisScript<List<String>> listScript(String name) {
+        return (RedisScript) RedisScript.of(new ClassPathResource("redis/" + name + ".lua"), List.class);
     }
 }
