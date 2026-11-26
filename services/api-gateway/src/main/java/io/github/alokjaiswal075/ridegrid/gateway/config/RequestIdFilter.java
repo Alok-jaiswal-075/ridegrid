@@ -19,6 +19,12 @@ public class RequestIdFilter implements WebFilter, Ordered {
 
     public static final String HEADER = "X-Request-Id";
 
+    /**
+     * Also kept as an exchange attribute: error handlers receive the exchange as it was before this filter replaced
+     * the request, but the attributes are shared.
+     */
+    public static final String ATTRIBUTE = RequestIdFilter.class.getName() + ".requestId";
+
     /** First of all filters, so even a refused request is traceable. */
     public static final int ORDER = Ordered.HIGHEST_PRECEDENCE;
 
@@ -31,6 +37,7 @@ public class RequestIdFilter implements WebFilter, Ordered {
         String requestId = incoming != null && ACCEPTED.matcher(incoming).matches()
                 ? incoming
                 : UUID.randomUUID().toString();
+        exchange.getAttributes().put(ATTRIBUTE, requestId);
         ServerHttpRequest request = exchange.getRequest().mutate()
                 .headers(headers -> headers.set(HEADER, requestId))
                 .build();

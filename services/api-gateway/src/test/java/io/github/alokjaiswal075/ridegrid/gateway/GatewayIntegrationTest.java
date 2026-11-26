@@ -3,12 +3,18 @@ package io.github.alokjaiswal075.ridegrid.gateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,6 +27,7 @@ import java.util.UUID;
  * container for the rate limits. They live for the whole run, so every IT class shares one Spring context.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(GatewayIntegrationTest.TestRoutes.class)
 abstract class GatewayIntegrationTest {
 
     @ServiceConnection(name = "redis")
@@ -43,6 +50,21 @@ abstract class GatewayIntegrationTest {
     static void gatewayProperties(DynamicPropertyRegistry registry) {
         BACKENDS.forEach((name, backend) -> registry.add(name.toUpperCase() + "_URL", backend::url));
         registry.add("ridegrid.security.jwks-uri", TestTokens::jwksUrl);
+    }
+
+    /** An extra route to a port nobody listens on, standing in for a service that is down. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TestRoutes {
+
+        @Bean
+        RouteLocator unreachableRoute(RouteLocatorBuilder routes) throws IOException {
+            int closedPort;
+            try (ServerSocket socket = new ServerSocket(0)) {
+                closedPort = socket.getLocalPort();
+            }
+            String uri = "http://localhost:" + closedPort;
+            return routes.routes().route("unreachable", route -> route.path("/api/unreachable/**").uri(uri)).build();
+        }
     }
 
     @LocalServerPort

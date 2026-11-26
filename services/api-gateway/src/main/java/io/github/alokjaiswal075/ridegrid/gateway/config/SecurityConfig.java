@@ -55,6 +55,11 @@ public class SecurityConfig {
     }
 
     @Bean
+    public GatewayErrorHandler gatewayErrorHandler() {
+        return new GatewayErrorHandler();
+    }
+
+    @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, ReactiveJwtDecoder decoder) {
         ServerAuthenticationEntryPoint unauthorized = (exchange, failure) -> {
             exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");

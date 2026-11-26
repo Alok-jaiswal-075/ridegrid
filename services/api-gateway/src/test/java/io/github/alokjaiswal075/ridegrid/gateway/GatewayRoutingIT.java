@@ -49,7 +49,22 @@ class GatewayRoutingIT extends GatewayIntegrationTest {
     }
 
     @Test
-    void aPathNoServiceOwnsIsNotFound() throws Exception {
-        assertThat(get("/api/payments/123", riderToken()).statusCode()).isEqualTo(404);
+    void aPathNoServiceOwnsIsANotFoundProblem() throws Exception {
+        HttpResponse<String> response = get("/api/payments/123", riderToken());
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.headers().firstValue("Content-Type")).hasValue("application/problem+json");
+        assertThat(JsonMapper.shared().readTree(response.body()).get("code").asString()).isEqualTo("NOT_FOUND");
+    }
+
+    @Test
+    void aServiceThatIsDownIsUnavailableNotAnError() throws Exception {
+        HttpResponse<String> response = get("/api/unreachable/thing", riderToken());
+
+        assertThat(response.statusCode()).isEqualTo(503);
+        JsonNode problem = JsonMapper.shared().readTree(response.body());
+        assertThat(problem.get("code").asString()).isEqualTo("SERVICE_UNAVAILABLE");
+        assertThat(problem.get("requestId").asString())
+                .isEqualTo(response.headers().firstValue("X-Request-Id").orElseThrow());
     }
 }
