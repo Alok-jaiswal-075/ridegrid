@@ -1,0 +1,48 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+          # Each route sends a path to the service that owns it, unchanged
+          routes:
+            - id: identity
+              uri: ${IDENTITY_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**,/api/users/**,/.well-known/**
+            - id: driver
+              uri: ${DRIVER_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/drivers/**,/api/admin/drivers/**
+            - id: trip
+              uri: ${TRIP_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/trips/**,/api/admin/trips/**
+            - id: dispatch
+              uri: ${DISPATCH_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/dispatch/**
+            - id: notification
+              uri: ${NOTIFICATION_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/notifications/**
+              metadata:
+                # An SSE stream stays open for as long as the client listens
+                response-timeout: -1
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

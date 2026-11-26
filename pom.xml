@@ -27,6 +27,7 @@
         <module>platform/security</module>
         <module>platform/web</module>
         <module>platform/messaging</module>
+        <module>services/api-gateway</module>
         <module>services/identity-service</module>
     </modules>
 
