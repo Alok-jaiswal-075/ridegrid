@@ -6,13 +6,16 @@ MVN := ./mvnw -B
 COMPOSE := docker compose
 INFRA := postgres redis kafka
 
-.PHONY: help env build verify infra up down reset logs ps
+.PHONY: help env keys build verify infra up down reset logs ps
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-8s %s\n", $$1, $$2}'
 
 env: ## Create .env with random secrets (only if it doesn't exist)
 	@./scripts/gen-env.sh
+
+keys: ## Create the token signing key pair in deploy/secrets (only if it doesn't exist)
+	@./scripts/gen-keys.sh
 
 build: ## Build every jar on the host, skipping tests
 	$(MVN) -q -DskipTests package
@@ -23,7 +26,7 @@ verify: ## Compile and run all unit and integration tests
 infra: env ## Start only Postgres, Redis and Kafka, and wait until they are healthy
 	$(COMPOSE) up -d --wait $(INFRA)
 
-up: env build ## Build the jars, then start the whole stack and wait until it is healthy
+up: env keys build ## Build the jars, then start the whole stack and wait until it is healthy
 	$(COMPOSE) up -d --build --wait
 
 down: ## Stop the stack, keeping its data

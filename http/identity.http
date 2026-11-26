@@ -1,0 +1,42 @@
+# Sign up, log in and read your account. Runs against the gateway (environment "local").
+# IntelliJ's HTTP client or VS Code's REST Client both read this format.
+
+### Register a rider
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "rider@example.com",
+  "password": "rider-password",
+  "displayName": "Asha",
+  "role": "RIDER"
+}
+
+### Register a driver
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "driver@example.com",
+  "password": "driver-password",
+  "displayName": "Ravi",
+  "role": "DRIVER"
+}
+
+### Log in as the rider and keep the token for the requests below
+POST {{baseUrl}}/api/auth/token
+Content-Type: application/json
+
+{
+  "email": "rider@example.com",
+  "password": "rider-password"
+}
+
+> {% client.global.set("riderToken", response.body.accessToken); %}
+
+### Who am I?
+GET {{baseUrl}}/api/users/me
+Authorization: Bearer {{riderToken}}
+
+### The public signing keys (no token needed)
+GET {{baseUrl}}/.well-known/jwks.json

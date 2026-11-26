@@ -42,7 +42,7 @@ public final class SigningKeys {
     }
 
     public static RSAKey loadOrGenerate(Path privateKeyPem) {
-        if (Files.isReadable(privateKeyPem)) {
+        if (Files.isRegularFile(privateKeyPem) && Files.isReadable(privateKeyPem)) {
             log.info("Signing tokens with the key in {}", privateKeyPem);
             return fromPem(read(privateKeyPem));
         }

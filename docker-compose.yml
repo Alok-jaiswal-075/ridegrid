@@ -3,6 +3,12 @@
 # and they bind to 127.0.0.1 only.
 name: ridegrid
 
+# Settings every Java service shares. Each service merges this in with `<<: *java-service`.
+x-java-service: &java-service
+  # The heap is sized from this limit (MaxRAMPercentage in the image)
+  mem_limit: 512m
+  restart: unless-stopped
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -86,6 +92,41 @@ services:
       start_period: 10s
     mem_limit: 768m
     restart: unless-stopped
+
+  identity-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: deploy/docker/service.Dockerfile
+      args:
+        MODULE: services/identity-service
+    image: ridegrid/identity-service:dev
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/identity
+      DB_USERNAME: identity
+      DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?run make env first}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?run make env first}
+      RIDEGRID_ADMIN_EMAIL: ${RIDEGRID_ADMIN_EMAIL:-}
+      RIDEGRID_ADMIN_PASSWORD: ${RIDEGRID_ADMIN_PASSWORD:-}
+      JWT_PRIVATE_KEY: /run/secrets/jwt-private.pem
+    volumes:
+      # Fail instead of creating an empty directory when `make keys` hasn't run
+      - type: bind
+        source: ./deploy/secrets/jwt-private.pem
+        target: /run/secrets/jwt-private.pem
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
 
 volumes:
   postgres-data:
