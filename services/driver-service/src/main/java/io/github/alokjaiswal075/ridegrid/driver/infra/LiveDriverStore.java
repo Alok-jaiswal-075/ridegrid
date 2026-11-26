@@ -26,6 +26,9 @@ public class LiveDriverStore {
     /** Outcome of {@code ping.lua}. */
     public enum PingResult { RECORDED, OFFLINE }
 
+    /** Outcome of {@code hold.lua}. */
+    public enum HoldResult { HELD, NOT_AVAILABLE, OFFLINE, STALE }
+
     /** One search hit. */
     public record NearbyDriver(UUID driverId, GeoPoint position, int distanceMeters) {
     }
@@ -33,6 +36,9 @@ public class LiveDriverStore {
     private static final RedisScript<Long> ONLINE = script("online");
     private static final RedisScript<Long> PING = script("ping");
     private static final RedisScript<Long> OFFLINE = script("offline");
+    private static final RedisScript<Long> HOLD = script("hold");
+    private static final RedisScript<Long> RELEASE = script("release");
+    private static final RedisScript<Long> CONFIRM = script("confirm");
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static final RedisScript<List<List<String>>> NEARBY =
             (RedisScript) RedisScript.of(new ClassPathResource("redis/nearby.lua"), List.class);
@@ -74,6 +80,31 @@ public class LiveDriverStore {
                         new GeoPoint(Double.parseDouble(row.get(3)), Double.parseDouble(row.get(2))),
                         (int) Math.round(Double.parseDouble(row.get(1)))))
                 .toList();
+    }
+
+    public HoldResult hold(UUID driverId, UUID offerId, UUID tripId, Duration ttl, Duration staleAfter) {
+        long result = run(HOLD, List.of(DriverKeys.AVAILABLE, DriverKeys.SEEN, DriverKeys.STATE, DriverKeys.HOLDS),
+                driverId.toString(), offerId.toString(), tripId.toString(),
+                Long.toString(ttl.toMillis()), Long.toString(staleAfter.toMillis()));
+        return switch ((int) result) {
+            case 1 -> HoldResult.HELD;
+            case 0 -> HoldResult.NOT_AVAILABLE;
+            case -1 -> HoldResult.OFFLINE;
+            case -2 -> HoldResult.STALE;
+            default -> throw new IllegalStateException("hold.lua returned " + result);
+        };
+    }
+
+    /** @return false if the driver wasn't held for this offer, which is fine: releasing is idempotent */
+    public boolean release(UUID driverId, UUID offerId) {
+        return run(RELEASE, List.of(DriverKeys.AVAILABLE, DriverKeys.ONLINE, DriverKeys.STATE, DriverKeys.HOLDS),
+                driverId.toString(), offerId.toString()) == 1;
+    }
+
+    /** @return false if the hold for exactly this offer and trip is gone */
+    public boolean confirm(UUID driverId, UUID offerId, UUID tripId) {
+        return run(CONFIRM, List.of(DriverKeys.STATE, DriverKeys.HOLDS),
+                driverId.toString(), offerId.toString(), tripId.toString()) == 1;
     }
 
     public DriverState state(UUID driverId) {
