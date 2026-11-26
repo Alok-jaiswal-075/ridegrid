@@ -8,6 +8,7 @@ import io.github.alokjaiswal075.ridegrid.contracts.EventPayload;
 import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.contracts.GeoPoint;
 import io.github.alokjaiswal075.ridegrid.contracts.Topics;
+import io.github.alokjaiswal075.ridegrid.contracts.TripSnapshot;
 import io.github.alokjaiswal075.ridegrid.messaging.EventCodec;
 import io.github.alokjaiswal075.ridegrid.trip.app.DispatchResults;
 import io.github.alokjaiswal075.ridegrid.trip.app.Quotes;
@@ -103,6 +104,25 @@ class DispatchResultsIT extends TripIntegrationTest {
         assertThat(cancelled.status()).isEqualTo(TripStatus.CANCELLED);
         assertThat(cancelled.driverId()).isNull();
         assertThat(eventsOfType(EventTypes.TRIP_DRIVER_ASSIGNED)).isZero();
+    }
+
+    @Test
+    void aDriverWhoAcceptedTooLateIsToldTheTripEnded() {
+        transactions.executeWithoutResult(status -> trips.findById(trip.id()).orElseThrow()
+                .cancel(CancelledBy.RIDER, "changed plans", Instant.now()));
+
+        results.apply(assigned());
+
+        // driver-service frees a driver named in a trip-end event; the rider's own cancel event named nobody
+        String payload = jdbc.sql("""
+                        SELECT payload::text FROM outbox_events
+                        WHERE aggregate_id = ? AND event_type = ? ORDER BY position DESC LIMIT 1
+                        """)
+                .param(trip.id().toString()).param(EventTypes.TRIP_CANCELLED)
+                .query(String.class).single();
+        TripSnapshot announced = (TripSnapshot) codec.decode(payload).orElseThrow().payload();
+        assertThat(announced.driverId()).isEqualTo(driver);
+        assertThat(announced.status()).isEqualTo("CANCELLED");
     }
 
     @Test

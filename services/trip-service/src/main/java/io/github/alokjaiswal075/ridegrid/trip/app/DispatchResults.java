@@ -54,12 +54,25 @@ public class DispatchResults {
     }
 
     private void assign(DriverAssigned assigned) {
+        trips.findById(assigned.tripId())
+                .filter(trip -> trip.status() == TripStatus.CANCELLED || trip.status() == TripStatus.UNFULFILLED)
+                .ifPresent(ended -> releaseLateDriver(ended, assigned));
         findWaiting(assigned.tripId(), "driver assignment").ifPresent(trip -> {
             trip.assignDriver(assigned.driverId(), assigned.driver().name(), assigned.driver().vehicle(),
                     clock.instant());
             events.record(trip, EventTypes.TRIP_DRIVER_ASSIGNED);
             log.info("Trip {} assigned to driver {}", trip.id(), assigned.driverId());
         });
+    }
+
+    /** The rider cancelled (or the trip ran out of time) just as a driver accepted: tell the driver it's off. */
+    private void releaseLateDriver(Trip ended, DriverAssigned assigned) {
+        String eventType = ended.status() == TripStatus.CANCELLED
+                ? EventTypes.TRIP_CANCELLED
+                : EventTypes.TRIP_UNFULFILLED;
+        events.recordEndForLateDriver(ended, assigned.driverId(), eventType);
+        log.info("Driver {} accepted trip {} after it ended ({}); announcing the end to free them",
+                assigned.driverId(), ended.id(), ended.status());
     }
 
     private void giveUp(DispatchFailed failed) {
