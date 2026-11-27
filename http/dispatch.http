@@ -1,0 +1,16 @@
+# A driver answering an offer (environment "local"). Log in as the driver with http/driver.http and go online first;
+# then request a trip as a rider (http/trip.http) near the driver. The offer lasts 15 s.
+
+### My open offer, if any (an app that reconnects calls this)
+GET {{baseUrl}}/api/dispatch/offers/current
+Authorization: Bearer {{driverToken}}
+
+> {% client.global.set("offerId", response.body.offerId); %}
+
+### Accept it: the trip becomes DRIVER_ASSIGNED
+POST {{baseUrl}}/api/dispatch/offers/{{offerId}}/accept
+Authorization: Bearer {{driverToken}}
+
+### Or decline it: the trip is offered to the next driver
+POST {{baseUrl}}/api/dispatch/offers/{{offerId}}/decline
+Authorization: Bearer {{driverToken}}

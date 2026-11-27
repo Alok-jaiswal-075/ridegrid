@@ -222,6 +222,34 @@ services:
       retries: 30
       start_period: 15s
 
+  dispatch-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: deploy/docker/service.Dockerfile
+      args:
+        MODULE: services/dispatch-service
+    image: ridegrid/dispatch-service:dev
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/dispatch
+      DB_USERNAME: dispatch
+      DB_PASSWORD: ${DISPATCH_DB_PASSWORD:?run make env first}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?run make env first}
+      DRIVER_SERVICE_URL: http://driver-service:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
 volumes:
   postgres-data:
   redis-data:
