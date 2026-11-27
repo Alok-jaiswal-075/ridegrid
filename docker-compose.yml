@@ -250,6 +250,27 @@ services:
       retries: 30
       start_period: 15s
 
+  notification-service:
+    <<: *java-service
+    build:
+      context: .
+      dockerfile: deploy/docker/service.Dockerfile
+      args:
+        MODULE: services/notification-service
+    image: ridegrid/notification-service:dev
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      JWKS_URI: http://identity-service:8081/.well-known/jwks.json
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q UP"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
 volumes:
   postgres-data:
   redis-data:
