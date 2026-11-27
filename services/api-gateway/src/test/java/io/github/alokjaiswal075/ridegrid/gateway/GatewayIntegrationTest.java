@@ -1,6 +1,8 @@
 package io.github.alokjaiswal075.ridegrid.gateway;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
+import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -26,7 +28,10 @@ import java.util.UUID;
 /**
  * Base for the gateway ITs: the real gateway on a random port, five stub services behind it, a stub JWKS and a Redis
  * container for the rate limits. They live for the whole run, so every IT class shares one Spring context.
+ * Metrics and tracing are on as in production (Spring Boot's test support switches both off unless asked).
  */
+@AutoConfigureMetrics
+@AutoConfigureTracing
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(GatewayIntegrationTest.TestRoutes.class)
 abstract class GatewayIntegrationTest {

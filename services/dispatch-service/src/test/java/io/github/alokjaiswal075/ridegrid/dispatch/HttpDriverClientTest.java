@@ -12,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.web.client.RestClient;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -71,7 +72,7 @@ class HttpDriverClientTest {
         });
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
-        client = new HttpDriverClient(new DriverClientProperties(
+        client = new HttpDriverClient(RestClient.builder(), new DriverClientProperties(
                 "http://localhost:" + server.getAddress().getPort(), Duration.ofSeconds(1), Duration.ofMillis(500)),
                 "secret-token");
     }

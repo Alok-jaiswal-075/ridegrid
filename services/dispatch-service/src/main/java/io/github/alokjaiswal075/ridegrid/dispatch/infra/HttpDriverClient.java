@@ -42,14 +42,18 @@ public class HttpDriverClient implements DriverClient {
         }
     }
 
-    public HttpDriverClient(DriverClientProperties properties, String internalToken) {
+    /**
+     * @param builder Spring Boot's builder, which records a client span for every call and puts the trace context in
+     *                the request headers, so a trace continues into driver-service
+     */
+    public HttpDriverClient(RestClient.Builder builder, DriverClientProperties properties, String internalToken) {
         HttpClient client = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(properties.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requests = new JdkClientHttpRequestFactory(client);
         requests.setReadTimeout(properties.readTimeout());
-        this.http = RestClient.builder()
+        this.http = builder
                 .baseUrl(properties.url())
                 .requestFactory(requests)
                 .defaultHeader(INTERNAL_TOKEN_HEADER, internalToken == null ? "" : internalToken)

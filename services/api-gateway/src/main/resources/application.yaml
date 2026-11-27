@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: api-gateway
+  # Carry the trace context (and its MDC fields) across Reactor's thread hops
+  reactor:
+    context-propagation: auto
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -89,6 +92,10 @@ spring:
                 # An SSE stream stays open for as long as the client listens
                 response-timeout: -1
 
+logging:
+  pattern:
+    correlation: "[%X{traceId:-},%X{spanId:-}] "
+
 management:
   # The gateway is the only service published on the host; its actuator listens on a port that isn't
   server:
@@ -105,6 +112,30 @@ management:
       # Buckets for HTTP latency, so Prometheus can compute percentiles (p95) across instances
       percentiles-histogram:
         http.server.requests: true
+  tracing:
+    sampling:
+      # Every request is traced locally; production would sample a fraction
+      probability: 1.0
+    export:
+      otlp:
+        # Spans are sent only when a collector runs (Jaeger, in the observability profile), so a plain `make up`
+        # stays quiet. Only the OTLP exporter is switched off: turning off all export would stop the trace headers
+        # going from service to service as well.
+        enabled: ${TRACING_EXPORT:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        # Prometheus scrapes the metrics; OTLP carries only the traces
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
   endpoint:
     health:
       probes:
