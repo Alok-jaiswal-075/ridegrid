@@ -2,59 +2,133 @@
 
 [![CI](https://github.com/Alok-jaiswal-075/ridegrid/actions/workflows/ci.yml/badge.svg)](https://github.com/Alok-jaiswal-075/ridegrid/actions/workflows/ci.yml)
 
-A ride-hailing backend. Riders get a fare quote and request a trip. A dispatcher offers the trip to nearby drivers one
-at a time, a driver accepts, and the trip runs to completion with live updates over Server-Sent Events.
+A ride-hailing backend. Riders get a fare quote and request a trip. A dispatcher offers the trip to the nearest
+available driver, one driver at a time with a 15-second window to answer, widening the search until someone accepts.
+The trip then runs to completion, and riders and drivers see every step live over Server-Sent Events.
 
-> **Status: in development.** The shared foundation is in place: event contracts, web and security defaults, the
-> transactional outbox and inbox, local infrastructure and CI. The services are being added one at a time.
+Six Spring Boot services on Java 25, with PostgreSQL, Redis and Kafka, all runnable on a laptop with one command.
 
-## Services
+## What it guarantees
+
+| Guarantee | How |
+|---|---|
+| A driver is never offered two trips at once, or assigned twice | Every change to a driver's live state is one atomic Redis Lua script that checks before it writes (compare-and-set) |
+| A rider never has two active trips | A partial unique index in PostgreSQL, so even two requests at the same instant can't both succeed |
+| A retried trip request creates one trip | An `Idempotency-Key` reserved in Redis with `SET NX` |
+| No event is lost between the database and Kafka, and none is applied twice | A transactional outbox on the producer side, an inbox table (or idempotent scripts) on the consumer side |
+| A driver whose app died is never matched | The hold script refuses drivers silent for over 60 s, and a sweep takes them off the map |
+| An unanswered offer moves on after 15 s, safely across instances | Offer expiry with `FOR UPDATE SKIP LOCKED`; accept locks the same row, so accept and expiry can't both win |
+| Every trip ends | Five search rounds or 90 s, then the trip is unfulfilled; a sweep cancels trips that stop moving |
+
+Each of these is covered by tests, most of them integration tests against real PostgreSQL, Redis and Kafka, and the
+races by concurrency tests (for example 20 threads holding one driver, exactly one wins).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    clients([Rider and driver apps]) -->|HTTPS, SSE| gw[api-gateway]
+    gw --> identity[identity-service]
+    gw --> driver[driver-service]
+    gw --> trip[trip-service]
+    gw --> dispatch[dispatch-service]
+    gw --> notification[notification-service]
+    dispatch -->|HTTP: nearby, hold, confirm| driver
+    trip -->|trip.events| kafka[(Kafka)]
+    dispatch -->|dispatch.events| kafka
+    kafka -->|trip.events| dispatch
+    kafka -->|trip.events| driver
+    kafka -->|dispatch.events| trip
+    kafka -->|all events| notification
+```
 
 | Service | Responsibility | Storage |
 |---|---|---|
-| `api-gateway` | Routing, JWT validation, per-user rate limits, request ids | Redis |
-| `identity-service` | Sign-up, login, RS256 access tokens, JWKS | PostgreSQL |
-| `driver-service` | Vehicle profiles, live location, availability, holds | PostgreSQL, Redis (GEO + Lua) |
-| `trip-service` | Fare quotes, trips and their lifecycle, history | PostgreSQL, Redis |
-| `dispatch-service` | Offers to the nearest driver, timeouts, retries | PostgreSQL |
-| `notification-service` | Live updates to riders and drivers over SSE | in memory |
+| `api-gateway` | The only public entry: routing, token checks, rate limits per user, request ids | Redis |
+| `identity-service` | Sign-up, login, RS256 access tokens and the public JWK set | PostgreSQL |
+| `driver-service` | Vehicle profiles, live location and availability, holds for offers, liveness sweeps | PostgreSQL, Redis |
+| `trip-service` | Fare quotes with a two-minute price lock, the trip lifecycle, history | PostgreSQL, Redis |
+| `dispatch-service` | The matching loop: offers, timeouts, retries with a widening radius | PostgreSQL |
+| `notification-service` | Live updates over SSE to the riders and drivers concerned | in memory |
 
-Services own their data (a database per service) and talk over HTTP for commands that need an answer now, and over
-Kafka for events. Events leave each service through a transactional outbox and are applied once by consumers through
-an inbox table.
+Each service owns its database. Commands that need an answer now go over HTTP (dispatch asking driver-service to hold
+a driver); facts that already happened go over Kafka as events keyed by trip id, so all of a trip's events stay in
+order. Every service checks the JWT itself as well as the gateway, and service-to-service endpoints under
+`/internal` accept only a shared internal token and are never routed by the gateway.
 
-## Tech stack
+## The happy path
 
-| Area | Choice |
-|---|---|
-| Language and framework | Java 25, Spring Boot 4.1, Spring Cloud Gateway |
-| Data | PostgreSQL 17 with Flyway, Redis 8 |
-| Messaging | Kafka 4.1 (KRaft) |
-| Security | OAuth2 resource servers, RS256 JWTs |
-| Testing | JUnit 5, AssertJ, Testcontainers |
-| Build and run | Maven (multi-module), Docker Compose, GitHub Actions |
+1. The rider asks for a quote, and the price is held for two minutes.
+2. The rider requests the trip with that quote and an idempotency key. trip-service saves the trip and a
+   `trip.requested` event in one transaction.
+3. dispatch-service picks the event up, asks driver-service for available drivers nearby, and holds the nearest one
+   (an atomic Lua script). It records the offer and publishes `dispatch.offer-created`.
+4. notification-service pushes the offer to the driver's stream. The driver accepts within 15 s.
+5. dispatch-service confirms the hold, and publishes `dispatch.driver-assigned`. trip-service assigns the driver and
+   the rider's stream shows who is coming, in which car.
+6. The driver marks arrived, start and complete. Each step is a `trip.*` event, and the last one frees the driver for
+   the next trip.
+
+If the driver doesn't answer, the offer expires and the next driver is asked, up to five rounds as the search widens
+from 3 to 8 km. After that, or after 90 s, the trip ends as unfulfilled and the rider is told.
 
 ## Run it locally
 
-You need JDK 25, Docker with Compose v2, `make` and `openssl`.
+You need JDK 25, Docker with Compose v2, `make`, `openssl`, and `jq` for the smoke test. The whole stack needs about
+3.5 GB of free memory.
 
 ```bash
 make env      # create .env with random secrets (once)
-make infra    # start PostgreSQL, Redis and Kafka, and wait until they are healthy
-make verify   # build everything and run the unit and integration tests
-make down     # stop the containers (make reset also deletes their data)
+make keys     # create the token signing key pair in deploy/secrets (once)
+make up       # build the jars, start everything, and wait until it is healthy
+make smoke    # run the happy path above through the gateway
+make down     # stop (make reset also deletes the data)
 ```
 
-Run `make` to see every target. Host ports are deliberately non-default: PostgreSQL on 5433, Redis on 6380 and Kafka
-on 29092, all bound to 127.0.0.1.
+The gateway listens on `http://localhost:8000`; nothing else is published except PostgreSQL (5433), Redis (6380) and
+Kafka (29092) on 127.0.0.1, for tools. `make infra` starts only those three, for running a service from an IDE.
+
+`make smoke` prints each step and how long dispatch took, for example:
+
+```
+  the offer reaches the driver's stream               ok  (599 ms after the request)
+  driver accepts                                      ok  (assigned 1313 ms after the request)
+```
+
+To try things by hand, the `http/` folder has request files for IntelliJ's HTTP client or VS Code's REST Client:
+sign-up and login, a driver's shift, a trip, offers, and what the gateway refuses. To watch live updates from a
+shell:
+
+```bash
+curl -N http://localhost:8000/api/notifications/stream -H "Authorization: Bearer $TOKEN"
+```
+
+## Tests
+
+```bash
+make verify   # unit tests, then the integration tests (Testcontainers starts PostgreSQL, Redis and Kafka)
+```
+
+- Unit tests for the rules: the trip state machine (every action from every status), fares, routing of
+  notifications, token claims.
+- Integration tests for everything that touches infrastructure: every Lua script's paths, the outbox and inbox,
+  dead-letter handling, idempotent requests, the gateway's security and rate limits, SSE over a real socket.
+- Concurrency tests for the races: drivers held by many dispatchers at once, two requests from one rider, accept
+  racing the expiry sweep (in both orders), two matching rounds for one trip.
+- `make smoke` for the whole system, end to end.
+
+CI runs `./mvnw verify` on every push.
 
 ## Repository layout
 
 ```
-platform/contracts    event envelope, payload records, event types and topic names
-platform/web          Problem Details errors, request ids, resource-server security
-platform/messaging    transactional outbox, inbox, event codec, Kafka error handling
-deploy/               Dockerfile for the services, PostgreSQL init script
-scripts/              helper scripts used by the Makefile
-docker-compose.yml    the local stack
+platform/contracts      event envelope, payload records, event types and topic names
+platform/security       token rules shared by the gateway and the services
+platform/web            Problem Details errors, request ids, resource-server security defaults
+platform/messaging      transactional outbox, inbox, event codec, Kafka retries and dead letters
+services/               the six services
+deploy/                 the services' Dockerfile, the PostgreSQL init script
+scripts/                env and key generation, the smoke test
+http/                   request files for manual testing
+docker-compose.yml      the local stack
 ```
