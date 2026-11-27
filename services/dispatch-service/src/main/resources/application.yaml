@@ -32,6 +32,9 @@ logging:
     correlation: "[%X{requestId:-}] "
 
 ridegrid:
+  dispatch:
+    driver-service:
+      url: ${DRIVER_SERVICE_URL:http://localhost:8082}
   security:
     jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
     internal-token: ${INTERNAL_API_TOKEN:}
