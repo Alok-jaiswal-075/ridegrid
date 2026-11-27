@@ -12,8 +12,10 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.testcontainers.kafka.KafkaContainer;
 
 /** Base for notification ITs: the real server on a random port, Kafka, and tokens from a test key. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "logging.level.org.apache.kafka=WARN")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "logging.level.org.apache.kafka=WARN",
+        // A fast heartbeat, so the tests see it and notice closed streams quickly
+        "ridegrid.notification.heartbeat-interval=300ms"})
 @Import(NotificationIntegrationTest.TestKeys.class)
 public abstract class NotificationIntegrationTest {
 

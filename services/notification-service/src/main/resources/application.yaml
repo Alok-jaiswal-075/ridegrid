@@ -22,6 +22,8 @@ logging:
     correlation: "[%X{requestId:-}] "
 
 ridegrid:
+  notification:
+    heartbeat-interval: 15s
   security:
     jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
     # A browser EventSource can't send an Authorization header, so the stream also accepts ?access_token=
