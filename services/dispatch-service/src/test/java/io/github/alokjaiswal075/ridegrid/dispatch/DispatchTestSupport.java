@@ -36,7 +36,7 @@ final class DispatchTestSupport {
     DispatchJob searchingJob() {
         Instant now = Instant.now();
         return jobs.save(DispatchJob.start(UUID.randomUUID(), UUID.randomUUID(), PICKUP, DROPOFF, Money.inr(14_100),
-                now, now));
+                now, now, now));
     }
 
     List<String> eventTypes(UUID tripId) {

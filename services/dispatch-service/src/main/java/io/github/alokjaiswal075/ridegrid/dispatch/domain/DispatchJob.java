@@ -59,6 +59,9 @@ public class DispatchJob {
     @Column(name = "next_attempt_at")
     private Instant nextAttemptAt;
 
+    @Column(name = "requested_at", nullable = false)
+    private Instant requestedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -72,9 +75,13 @@ public class DispatchJob {
     protected DispatchJob() {
     }
 
-    /** A new search, claimed by the worker that will run its first round. */
+    /**
+     * A new search, claimed by the worker that will run its first round.
+     *
+     * @param requestedAt when the rider requested the trip, for measuring how long they waited for a driver
+     */
     public static DispatchJob start(UUID tripId, UUID riderId, GeoPoint pickup, GeoPoint dropoff, Money fare,
-                                    Instant now, Instant claimedUntil) {
+                                    Instant requestedAt, Instant now, Instant claimedUntil) {
         DispatchJob job = new DispatchJob();
         job.tripId = Objects.requireNonNull(tripId, "tripId");
         job.riderId = Objects.requireNonNull(riderId, "riderId");
@@ -87,6 +94,7 @@ public class DispatchJob {
         job.status = JobStatus.SEARCHING;
         job.attempts = 0;
         job.nextAttemptAt = claimedUntil;
+        job.requestedAt = Objects.requireNonNull(requestedAt, "requestedAt");
         job.createdAt = now;
         job.updatedAt = now;
         return job;
@@ -194,6 +202,10 @@ public class DispatchJob {
 
     public Instant createdAt() {
         return createdAt;
+    }
+
+    public Instant requestedAt() {
+        return requestedAt;
     }
 
     public long version() {

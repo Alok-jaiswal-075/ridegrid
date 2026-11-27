@@ -35,7 +35,7 @@ class DispatchSchemaIT extends DispatchIntegrationTest {
         jobs.deleteAll();
         Instant now = Instant.now();
         job = jobs.save(DispatchJob.start(UUID.randomUUID(), UUID.randomUUID(), new GeoPoint(12.97, 77.59),
-                new GeoPoint(12.93, 77.62), Money.inr(14_100), now, now.plusSeconds(10)));
+                new GeoPoint(12.93, 77.62), Money.inr(14_100), now, now, now.plusSeconds(10)));
     }
 
     @Test

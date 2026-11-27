@@ -19,6 +19,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,11 +48,12 @@ public class OfferResponses {
     private final Matching matching;
     private final TransactionTemplate transactions;
     private final DispatchProperties properties;
+    private final DispatchMetrics metrics;
     private final Clock clock;
 
     public OfferResponses(OfferRepository offers, DispatchJobRepository jobs, DriverClient drivers,
                           DispatchEvents events, Matching matching, PlatformTransactionManager transactionManager,
-                          DispatchProperties properties, Clock clock) {
+                          DispatchProperties properties, DispatchMetrics metrics, Clock clock) {
         this.offers = offers;
         this.jobs = jobs;
         this.drivers = drivers;
@@ -59,6 +61,7 @@ public class OfferResponses {
         this.matching = matching;
         this.transactions = new TransactionTemplate(transactionManager);
         this.properties = properties;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -72,6 +75,7 @@ public class OfferResponses {
         // Read first, outside the lock: the rider needs the driver's name and car with the assignment
         DriverDetails details = drivers.details(driverId);
         UUID[] trip = new UUID[1];
+        Instant[] requestedAt = new Instant[1];
         Outcome outcome = transactions.execute(status -> {
             Offer offer = callersOffer(driverId, offerId);
             Instant now = clock.instant();
@@ -80,6 +84,7 @@ public class OfferResponses {
             }
             trip[0] = offer.tripId();
             DispatchJob job = jobs.findById(offer.tripId()).orElseThrow();
+            requestedAt[0] = job.requestedAt();
             if (!drivers.confirm(driverId, offerId, offer.tripId())) {
                 offer.expire(now);
                 job.offerEnded(now.plus(properties.claimLease()), now);
@@ -94,10 +99,13 @@ public class OfferResponses {
             return Outcome.ACCEPTED;
         });
         if (outcome == Outcome.HOLD_LOST) {
+            metrics.offerEnded(DispatchMetrics.OfferOutcome.HOLD_LOST);
             log.info("Driver {} accepted offer {} but no longer held it; trying the next driver", driverId, offerId);
             matching.runRound(trip[0]);
             throw new OfferClosedException(offerId);
         }
+        metrics.offerEnded(DispatchMetrics.OfferOutcome.ACCEPTED);
+        metrics.assigned(Duration.between(requestedAt[0], clock.instant()));
         log.info("Driver {} accepted trip {}", driverId, trip[0]);
         return offers.findById(offerId).orElseThrow();
     }
@@ -114,6 +122,7 @@ public class OfferResponses {
             jobs.findById(offer.tripId()).orElseThrow().offerEnded(now.plus(properties.claimLease()), now);
             return offer.tripId();
         });
+        metrics.offerEnded(DispatchMetrics.OfferOutcome.DECLINED);
         matching.releaseQuietly(driverId, offerId);
         matching.runRound(tripId);
     }

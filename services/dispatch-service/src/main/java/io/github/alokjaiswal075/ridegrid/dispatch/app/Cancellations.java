@@ -36,15 +36,17 @@ public class Cancellations {
     private final OfferRepository offers;
     private final DispatchEvents events;
     private final Matching matching;
+    private final DispatchMetrics metrics;
     private final Clock clock;
 
     public Cancellations(InboxHandler inbox, DispatchJobRepository jobs, OfferRepository offers,
-                         DispatchEvents events, Matching matching, Clock clock) {
+                         DispatchEvents events, Matching matching, DispatchMetrics metrics, Clock clock) {
         this.inbox = inbox;
         this.jobs = jobs;
         this.offers = offers;
         this.events = events;
         this.matching = matching;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -71,6 +73,7 @@ public class Cancellations {
         });
         Offer offer = openOffer.get();
         if (offer != null) {
+            metrics.offerEnded(DispatchMetrics.OfferOutcome.CANCELLED);
             matching.releaseQuietly(offer.driverId(), offer.id());
         }
     }

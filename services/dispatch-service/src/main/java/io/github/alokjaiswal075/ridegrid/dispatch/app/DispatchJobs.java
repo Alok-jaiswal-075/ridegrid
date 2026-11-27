@@ -50,7 +50,7 @@ public class DispatchJobs {
             }
             Instant now = clock.instant();
             jobs.save(DispatchJob.start(trip.tripId(), trip.riderId(), trip.pickup(), trip.dropoff(), trip.fare(),
-                    now, now.plus(properties.claimLease())));
+                    requested.occurredAt(), now, now.plus(properties.claimLease())));
             created.set(true);
         });
         return created.get();

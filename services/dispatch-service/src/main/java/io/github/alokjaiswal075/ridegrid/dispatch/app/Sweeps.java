@@ -48,16 +48,19 @@ public class Sweeps {
     private final Matching matching;
     private final TransactionTemplate transactions;
     private final DispatchProperties properties;
+    private final DispatchMetrics metrics;
     private final Clock clock;
 
     public Sweeps(OfferRepository offers, DispatchJobRepository jobs, DispatchEvents events, Matching matching,
-                  PlatformTransactionManager transactionManager, DispatchProperties properties, Clock clock) {
+                  PlatformTransactionManager transactionManager, DispatchProperties properties,
+                  DispatchMetrics metrics, Clock clock) {
         this.offers = offers;
         this.jobs = jobs;
         this.events = events;
         this.matching = matching;
         this.transactions = new TransactionTemplate(transactionManager);
         this.properties = properties;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -86,6 +89,7 @@ public class Sweeps {
             return ended;
         });
         for (Expired offer : expired) {
+            metrics.offerEnded(DispatchMetrics.OfferOutcome.EXPIRED);
             log.info("Offer {} to driver {} expired; trying the next driver for trip {}", offer.offerId(),
                     offer.driverId(), offer.tripId());
             matching.releaseQuietly(offer.driverId(), offer.offerId());
