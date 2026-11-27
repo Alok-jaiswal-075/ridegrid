@@ -40,6 +40,10 @@ public interface OfferRepository extends JpaRepository<Offer, UUID> {
             """, nativeQuery = true)
     List<Offer> lockDueForExpiry(Instant now, int limit);
 
+    /** A trip's open offer, locked like an accept would lock it (offers_one_pending_per_trip). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Offer> findFirstByTripIdAndStatus(UUID tripId, OfferStatus status);
+
     /** Served by offers_pending_driver_idx. */
     Optional<Offer> findFirstByDriverIdAndStatus(UUID driverId, OfferStatus status);
 }

@@ -11,6 +11,7 @@ import io.github.alokjaiswal075.ridegrid.dispatch.domain.DispatchJob;
 import io.github.alokjaiswal075.ridegrid.dispatch.domain.JobStatus;
 import io.github.alokjaiswal075.ridegrid.dispatch.infra.DispatchJobRepository;
 import io.github.alokjaiswal075.ridegrid.messaging.EventCodec;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -38,6 +39,15 @@ class JobStartIT extends DispatchIntegrationTest {
 
     @Autowired
     EventCodec codec;
+
+    @Autowired
+    FakeDriverClient drivers;
+
+    /** No drivers anywhere, so the job's first round finds nobody and the job stays SEARCHING. */
+    @BeforeEach
+    void noDrivers() {
+        drivers.reset();
+    }
 
     @Test
     void aRequestedTripOnKafkaStartsASearchForItsDriver() {
