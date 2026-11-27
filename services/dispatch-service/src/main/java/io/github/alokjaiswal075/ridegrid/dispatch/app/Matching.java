@@ -1,5 +1,6 @@
 package io.github.alokjaiswal075.ridegrid.dispatch.app;
 
+import io.github.alokjaiswal075.ridegrid.contracts.DispatchFailed;
 import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.contracts.OfferCreated;
 import io.github.alokjaiswal075.ridegrid.dispatch.app.DriverClient.Candidate;
@@ -46,9 +47,14 @@ public class Matching {
         NOBODY_FOUND,
         /** driver-service couldn't be reached; the round is retried without counting it. */
         DRIVER_SERVICE_DOWN,
+        /** The limits were reached: the job FAILED and the trip will be unfulfilled. */
+        GAVE_UP,
         /** The job wasn't searching, or another worker changed it meanwhile; nothing was done. */
         SKIPPED
     }
+
+    static final String MAX_ATTEMPTS = "MAX_ATTEMPTS";
+    static final String MAX_SEARCH_TIME = "MAX_SEARCH_TIME";
 
     private static final Logger log = LoggerFactory.getLogger(Matching.class);
 
@@ -77,6 +83,10 @@ public class Matching {
             return Round.SKIPPED;
         }
         long seenVersion = job.version();
+        String limit = limitReached(job, clock.instant());
+        if (limit != null) {
+            return giveUp(tripId, seenVersion, limit);
+        }
         int round = job.attempts() + 1;
 
         List<Candidate> candidates;
@@ -113,6 +123,28 @@ public class Matching {
             return Round.SKIPPED;
         }
         return recordEmptyRound(tripId, seenVersion);
+    }
+
+    /** Five rounds, or 90 seconds, whichever comes first: a rider shouldn't wait longer to hear there's no car. */
+    private String limitReached(DispatchJob job, Instant now) {
+        if (job.attempts() >= properties.maxAttempts()) {
+            return MAX_ATTEMPTS;
+        }
+        if (job.age(now).compareTo(properties.maxSearch()) >= 0) {
+            return MAX_SEARCH_TIME;
+        }
+        return null;
+    }
+
+    private Round giveUp(UUID tripId, long seenVersion, String reason) {
+        boolean failed = updateIfUnchanged(tripId, seenVersion, job -> {
+            job.failed(clock.instant());
+            events.record(tripId, EventTypes.DISPATCH_FAILED, new DispatchFailed(tripId, job.riderId(), reason));
+        });
+        if (failed) {
+            log.info("Gave up finding a driver for trip {} ({})", tripId, reason);
+        }
+        return failed ? Round.GAVE_UP : Round.SKIPPED;
     }
 
     private boolean recordOffer(UUID tripId, long seenVersion, Candidate driver, UUID offerId) {
