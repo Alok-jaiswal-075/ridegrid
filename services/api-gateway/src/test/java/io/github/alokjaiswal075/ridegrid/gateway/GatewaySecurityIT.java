@@ -6,6 +6,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 
@@ -60,8 +62,18 @@ class GatewaySecurityIT extends GatewayIntegrationTest {
     }
 
     @Test
-    void theHealthEndpointNeedsNoToken() throws Exception {
-        assertThat(get("/actuator/health").statusCode()).isEqualTo(200);
+    void theActuatorIsOnlyOnTheUnpublishedManagementPort() throws Exception {
+        HttpResponse<String> metrics = http.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + managementPort + "/actuator/prometheus")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> health = http.send(HttpRequest.newBuilder(
+                URI.create("http://localhost:" + managementPort + "/actuator/health")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(health.statusCode()).isEqualTo(200);
+        assertThat(metrics.statusCode()).isEqualTo(200);
+        assertThat(metrics.body()).contains("application=\"api-gateway\"");
+        assertThat(get("/actuator/prometheus").statusCode()).as("not on the public port").isEqualTo(404);
     }
 
     @ParameterizedTest

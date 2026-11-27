@@ -2,6 +2,7 @@ package io.github.alokjaiswal075.ridegrid.gateway;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -50,6 +51,7 @@ abstract class GatewayIntegrationTest {
     static void gatewayProperties(DynamicPropertyRegistry registry) {
         BACKENDS.forEach((name, backend) -> registry.add(name.toUpperCase() + "_URL", backend::url));
         registry.add("ridegrid.security.jwks-uri", TestTokens::jwksUrl);
+        registry.add("management.server.port", () -> "0");
     }
 
     /** An extra route to a port nobody listens on, standing in for a service that is down. */
@@ -69,6 +71,9 @@ abstract class GatewayIntegrationTest {
 
     @LocalServerPort
     int port;
+
+    @LocalManagementPort
+    int managementPort;
 
     final HttpClient http = HttpClient.newHttpClient();
 

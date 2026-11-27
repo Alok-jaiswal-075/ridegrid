@@ -33,7 +33,9 @@ public class SecurityConfig {
     /** A browser EventSource can't set headers, so only the SSE stream may carry the token in the query string. */
     static final String QUERY_TOKEN_PATH = "/api/notifications/stream";
 
-    static final String[] PUBLIC_PATHS = {"/api/auth/**", "/.well-known/**", "/actuator/health/**", "/actuator/info"};
+    /** Actuator paths are only served on the unpublished management port, for health checks and Prometheus. */
+    static final String[] PUBLIC_PATHS = {"/api/auth/**", "/.well-known/**", "/actuator/health/**", "/actuator/info",
+        "/actuator/prometheus"};
 
     @Bean
     public ReactiveJwtDecoder jwtDecoder(GatewaySecurityProperties properties) {

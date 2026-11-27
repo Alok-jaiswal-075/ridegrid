@@ -25,7 +25,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  metrics:
+    tags:
+      # Every metric says which service it came from, so one dashboard can show them all
+      application: ${spring.application.name}
+    distribution:
+      # Buckets for HTTP latency, so Prometheus can compute percentiles (p95) across instances
+      percentiles-histogram:
+        http.server.requests: true
   endpoint:
     health:
       probes:
