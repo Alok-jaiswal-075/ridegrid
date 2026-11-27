@@ -74,6 +74,14 @@ public class FakeDriverClient implements DriverClient {
         driver.offerId = UUID.randomUUID();
     }
 
+    /** The hold disappears behind dispatch's back, as when the driver goes offline or the hold sweep frees them. */
+    public synchronized void loseHold(UUID driverId) {
+        Driver driver = drivers.get(driverId);
+        driver.state = State.AVAILABLE;
+        driver.offerId = null;
+        driver.tripId = null;
+    }
+
     public double lastRadiusKm() {
         return lastRadiusKm;
     }
