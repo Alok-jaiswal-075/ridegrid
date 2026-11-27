@@ -6,7 +6,7 @@ MVN := ./mvnw -B
 COMPOSE := docker compose
 INFRA := postgres redis kafka
 
-.PHONY: help env keys build verify infra up down reset logs ps
+.PHONY: help env keys build verify infra up down reset logs ps smoke
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-8s %s\n", $$1, $$2}'
@@ -40,3 +40,6 @@ logs: ## Follow logs, for one service with s=<name> (for example make logs s=kaf
 
 ps: ## Show the containers and their health
 	$(COMPOSE) ps
+
+smoke: ## Run the end-to-end happy path against the running stack (start it with make up)
+	@./scripts/smoke.sh
