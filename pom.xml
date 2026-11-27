@@ -31,6 +31,7 @@
         <module>services/driver-service</module>
         <module>services/trip-service</module>
         <module>services/dispatch-service</module>
+        <module>services/notification-service</module>
         <module>services/identity-service</module>
     </modules>
 
