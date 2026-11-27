@@ -5,6 +5,7 @@ import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.contracts.Topics;
 import io.github.alokjaiswal075.ridegrid.contracts.TripSnapshot;
 import io.github.alokjaiswal075.ridegrid.dispatch.app.DispatchJobs;
+import io.github.alokjaiswal075.ridegrid.dispatch.app.Matching;
 import io.github.alokjaiswal075.ridegrid.messaging.EventCodec;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -18,10 +19,12 @@ public class TripEventsListener {
 
     private final EventCodec codec;
     private final DispatchJobs jobs;
+    private final Matching matching;
 
-    public TripEventsListener(EventCodec codec, DispatchJobs jobs) {
+    public TripEventsListener(EventCodec codec, DispatchJobs jobs, Matching matching) {
         this.codec = codec;
         this.jobs = jobs;
+        this.matching = matching;
     }
 
     @KafkaListener(topics = Topics.TRIP_EVENTS, groupId = "dispatch-service")
@@ -33,7 +36,11 @@ public class TripEventsListener {
         }
         EventEnvelope<?> envelope = decoded.get();
         if (EventTypes.TRIP_REQUESTED.equals(envelope.eventType())) {
-            jobs.start((EventEnvelope<TripSnapshot>) envelope);
+            EventEnvelope<TripSnapshot> requested = (EventEnvelope<TripSnapshot>) envelope;
+            if (jobs.start(requested)) {
+                // The first round runs right away; if this instance dies first, the retry sweep runs it later
+                matching.runRound(requested.payload().tripId());
+            }
         }
     }
 }
