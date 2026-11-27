@@ -5,26 +5,49 @@ import io.github.alokjaiswal075.ridegrid.contracts.Topics;
 import io.github.alokjaiswal075.ridegrid.contracts.TripSnapshot;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxWriter;
 import io.github.alokjaiswal075.ridegrid.trip.domain.Trip;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
 
 /**
  * Records a {@code trip.*} event for a change, in the transaction that made it. The outbox publisher sends it to
  * Kafka afterwards, keyed by trip id, so every consumer sees one trip's events in order.
+ *
+ * <p>It also counts the change in {@code ridegrid_trips_total{event}}, once the transaction commits, so a change that
+ * rolled back (a refused second trip, a lost race) never shows on the dashboard.
  */
 @Component
 public class TripEvents {
 
     private final OutboxWriter outbox;
+    private final MeterRegistry registry;
 
-    public TripEvents(OutboxWriter outbox) {
+    public TripEvents(OutboxWriter outbox, MeterRegistry registry) {
         this.outbox = outbox;
+        this.registry = registry;
     }
 
     /** @param eventType one of the {@code EventTypes.TRIP_*} constants */
     public void record(Trip trip, String eventType) {
         outbox.append(Topics.TRIP_EVENTS, trip.id().toString(), eventType, snapshot(trip));
+        countAfterCommit(eventType);
+    }
+
+    private void countAfterCommit(String eventType) {
+        Counter counter = Counter.builder("ridegrid.trips")
+                .description("Trip lifecycle events, counted when they commit")
+                .tag("event", eventType)
+                .register(registry);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                counter.increment();
+            }
+        });
     }
 
     /**
