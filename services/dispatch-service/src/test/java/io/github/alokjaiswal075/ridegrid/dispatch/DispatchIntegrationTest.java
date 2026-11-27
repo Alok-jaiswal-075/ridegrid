@@ -16,7 +16,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(properties = {
         "ridegrid.security.internal-token=" + DispatchIntegrationTest.INTERNAL_TOKEN,
-        "logging.level.org.apache.kafka=WARN"})
+        "logging.level.org.apache.kafka=WARN",
+        // Tests run the sweeps themselves, at chosen times
+        "ridegrid.dispatch.sweep-enabled=false"})
 @Import(DispatchIntegrationTest.FakeDrivers.class)
 public abstract class DispatchIntegrationTest {
 

@@ -38,11 +38,13 @@ public class FakeDriverClient implements DriverClient {
     private final Map<UUID, Driver> drivers = new ConcurrentHashMap<>();
     private volatile boolean down;
     private volatile double lastRadiusKm;
+    private volatile long confirmDelayMillis;
 
     public synchronized void reset() {
         drivers.clear();
         down = false;
         lastRadiusKm = 0;
+        confirmDelayMillis = 0;
     }
 
     /** An available driver this many km due north of a point. */
@@ -50,6 +52,11 @@ public class FakeDriverClient implements DriverClient {
         UUID id = UUID.randomUUID();
         drivers.put(id, new Driver(id, new GeoPoint(point.lat() + km * 0.009, point.lng())));
         return id;
+    }
+
+    /** Makes confirm slow, to widen the window in which an accept holds the offer's row lock. */
+    public void setConfirmDelayMillis(long millis) {
+        this.confirmDelayMillis = millis;
     }
 
     public void setDown(boolean down) {
@@ -129,8 +136,19 @@ public class FakeDriverClient implements DriverClient {
     }
 
     @Override
-    public synchronized boolean confirm(UUID driverId, UUID offerId, UUID tripId) {
+    public boolean confirm(UUID driverId, UUID offerId, UUID tripId) {
         failIfDown();
+        if (confirmDelayMillis > 0) {
+            try {
+                Thread.sleep(confirmDelayMillis);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return confirmNow(driverId, offerId, tripId);
+    }
+
+    private synchronized boolean confirmNow(UUID driverId, UUID offerId, UUID tripId) {
         Driver driver = drivers.get(driverId);
         if (driver == null || driver.state != State.HELD || !offerId.equals(driver.offerId)
                 || !tripId.equals(driver.tripId)) {
