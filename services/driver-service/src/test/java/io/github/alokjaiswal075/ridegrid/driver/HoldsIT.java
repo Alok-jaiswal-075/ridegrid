@@ -158,6 +158,16 @@ class HoldsIT extends DriverIntegrationTest {
     }
 
     @Test
+    void aRetriedConfirmForTheSameTripSucceedsAgain() {
+        hold(offer);
+        assertThat(live.confirm(driver, offer, trip)).isTrue();
+
+        assertThat(live.confirm(driver, offer, trip)).as("the first answer was lost; the retry").isTrue();
+        assertThat(live.confirm(driver, UUID.randomUUID(), UUID.randomUUID())).as("another trip").isFalse();
+        assertThat(live.state(driver)).isEqualTo(DriverState.onTrip(trip));
+    }
+
+    @Test
     void aHoldThatIsGoneCannotBeConfirmed() {
         hold(offer);
 
