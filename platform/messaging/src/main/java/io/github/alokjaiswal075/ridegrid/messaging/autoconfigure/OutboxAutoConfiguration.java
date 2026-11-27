@@ -6,6 +6,8 @@ import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxPublisher;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxWriter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Metrics;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -50,8 +52,9 @@ public class OutboxAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public OutboxWriter outboxWriter(JdbcClient jdbc, EventCodec codec, Clock clock) {
-        return new OutboxWriter(jdbc, codec, clock);
+    public OutboxWriter outboxWriter(JdbcClient jdbc, EventCodec codec, Clock clock, ObjectProvider<Tracer> tracer,
+                                     ObjectProvider<Propagator> propagator) {
+        return new OutboxWriter(jdbc, codec, clock, tracerOrNoop(tracer), propagatorOrNoop(propagator));
     }
 
     @Bean
@@ -59,10 +62,21 @@ public class OutboxAutoConfiguration {
     public OutboxPublisher outboxPublisher(JdbcClient jdbc, PlatformTransactionManager transactionManager,
                                            KafkaTemplate<String, String> kafka, OutboxProperties properties,
                                            Clock clock, Environment environment,
-                                           ObjectProvider<MeterRegistry> meters) {
+                                           ObjectProvider<MeterRegistry> meters, ObjectProvider<Tracer> tracer,
+                                           ObjectProvider<Propagator> propagator) {
         // Advisory locks are per database, and each service has its own, so the key only has to be stable.
         String lockName = "ridegrid-outbox:" + environment.getProperty("spring.application.name", "service");
         return new OutboxPublisher(jdbc, new TransactionTemplate(transactionManager), kafka, properties, clock,
-                lockName.hashCode(), meters.getIfAvailable(() -> Metrics.globalRegistry));
+                lockName.hashCode(), meters.getIfAvailable(() -> Metrics.globalRegistry), tracerOrNoop(tracer),
+                propagatorOrNoop(propagator));
+    }
+
+    /** Without a tracing setup (no OpenTelemetry on the classpath) events are written and sent untraced. */
+    private static Tracer tracerOrNoop(ObjectProvider<Tracer> tracer) {
+        return tracer.getIfAvailable(() -> Tracer.NOOP);
+    }
+
+    private static Propagator propagatorOrNoop(ObjectProvider<Propagator> propagator) {
+        return propagator.getIfAvailable(() -> Propagator.NOOP);
     }
 }

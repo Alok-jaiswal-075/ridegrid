@@ -3,6 +3,9 @@ package io.github.alokjaiswal075.ridegrid.messaging.outbox;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -42,6 +46,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Delivery is at-least-once: if the process dies after a send but before the commit, the row is sent again on the
  * next round. Consumers drop the duplicate by eventId (the inbox).
+ *
+ * <p>Each send runs in a span that continues the trace saved with the row. The {@code KafkaTemplate}'s own
+ * observation then records the send as a child span and writes it to the record's {@code traceparent} header, so a
+ * consumer's work joins the trace of the request that wrote the event.
  */
 public class OutboxPublisher implements SmartLifecycle {
 
@@ -57,6 +65,8 @@ public class OutboxPublisher implements SmartLifecycle {
     private final OutboxProperties properties;
     private final Clock clock;
     private final long lockKey;
+    private final Tracer tracer;
+    private final Propagator propagator;
     private final Counter published;
     private final Counter failures;
     private final AtomicLong lagMillis = new AtomicLong();
@@ -73,13 +83,16 @@ public class OutboxPublisher implements SmartLifecycle {
      * @param lockKey the advisory lock id; any number all instances of one service agree on
      */
     public OutboxPublisher(JdbcClient jdbc, TransactionTemplate transactions, KafkaTemplate<String, String> kafka,
-                           OutboxProperties properties, Clock clock, long lockKey, MeterRegistry meters) {
+                           OutboxProperties properties, Clock clock, long lockKey, MeterRegistry meters,
+                           Tracer tracer, Propagator propagator) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.kafka = kafka;
         this.properties = properties;
         this.clock = clock;
         this.lockKey = lockKey;
+        this.tracer = tracer;
+        this.propagator = propagator;
         this.published = Counter.builder("ridegrid.outbox.published")
                 .description("Outbox events sent to Kafka")
                 .register(meters);
@@ -152,20 +165,39 @@ public class OutboxPublisher implements SmartLifecycle {
         ProducerRecord<String, String> record =
                 new ProducerRecord<>(event.topic(), null, event.aggregateId(), event.payload());
         record.headers().add(EVENT_TYPE_HEADER, event.eventType().getBytes(StandardCharsets.UTF_8));
-        if (event.traceparent() != null) {
-            record.headers().add(TRACEPARENT_HEADER, event.traceparent().getBytes(StandardCharsets.UTF_8));
-        }
-        try {
+        Span span = publishSpan(event);
+        try (Tracer.SpanInScope scope = tracer.withSpan(span)) {
             kafka.send(record).get(properties.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
             return Optional.empty();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Optional.of(e);
+            return failed(span, e);
         } catch (ExecutionException e) {
-            return Optional.of(e.getCause() instanceof Exception cause ? cause : e);
+            return failed(span, e.getCause() instanceof Exception cause ? cause : e);
         } catch (TimeoutException | RuntimeException e) {
-            return Optional.of(e);
+            return failed(span, e);
+        } finally {
+            span.end();
         }
+    }
+
+    /**
+     * A span in the trace of the work that wrote the event, or the start of a new trace for an event written outside
+     * one. The trace header isn't added to the record here: the template's observation adds it, pointing at its own
+     * send span, and a second copy would leave consumers to guess which one counts.
+     */
+    private Span publishSpan(PendingEvent event) {
+        Span.Builder builder = event.traceparent() == null
+                ? tracer.spanBuilder().setNoParent()
+                : propagator.extract(Map.of(TRACEPARENT_HEADER, event.traceparent()), Map::get);
+        return builder.name("outbox publish")
+                .tag("ridegrid.event.type", event.eventType())
+                .start();
+    }
+
+    private static Optional<Exception> failed(Span span, Exception error) {
+        span.error(error);
+        return Optional.of(error);
     }
 
     private void markPublished(PendingEvent event) {

@@ -4,6 +4,8 @@ spring:
   flyway:
     locations: classpath:db/migration/messaging
   kafka:
+    template:
+      observation-enabled: true
     producer:
       properties:
         # Fail fast in tests instead of the 60 s default wait for topic metadata
@@ -20,6 +22,11 @@ ridegrid:
     # Tests call publishBatch() themselves, so each one controls exactly when rows are sent
     publish-enabled: false
     poll-interval: 50ms
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
 
 logging:
   level:

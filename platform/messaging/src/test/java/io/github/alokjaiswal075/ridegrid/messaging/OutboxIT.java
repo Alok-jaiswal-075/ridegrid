@@ -6,7 +6,10 @@ import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxPublisher;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxWriter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Span;
+import io.micrometer.tracing.Tracer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +62,9 @@ class OutboxIT extends MessagingIntegrationTest {
     @Autowired
     MeterRegistry meters;
 
+    @Autowired
+    Tracer tracer;
+
     private String topic;
 
     @BeforeEach
@@ -99,6 +105,37 @@ class OutboxIT extends MessagingIntegrationTest {
         assertThat(row.get("published_at")).isNotNull();
         assertThat(row.get("attempts")).isEqualTo(1);
         assertThat(meters.counter("ridegrid.outbox.published").count()).isEqualTo(sentBefore + 1);
+    }
+
+    @Test
+    void anEventStaysInTheTraceOfTheWorkThatWroteIt() {
+        Span request = tracer.nextSpan().name("request").start();
+        UUID eventId;
+        try (Tracer.SpanInScope scope = tracer.withSpan(request)) {
+            eventId = appendCommitted(topic);
+        } finally {
+            request.end();
+        }
+        String traceId = request.context().traceId();
+        assertThat(storedTraceparent(eventId)).as("version, trace id, the request's span id, flags")
+                .startsWith("00-" + traceId + "-" + request.context().spanId() + "-");
+
+        publisher.publishBatch();
+
+        String sent = onlyTraceparent(consume(topic, 1).getFirst());
+        assertThat(sent.substring(3, 35)).as("the request's trace").isEqualTo(traceId);
+        assertThat(sent).as("whose parent is the send, not the request itself")
+                .doesNotContain(request.context().spanId());
+    }
+
+    @Test
+    void anEventWrittenOutsideATraceStartsOneWhenSent() {
+        UUID eventId = appendCommitted(topic);
+        assertThat(storedTraceparent(eventId)).isNull();
+
+        publisher.publishBatch();
+
+        assertThat(onlyTraceparent(consume(topic, 1).getFirst())).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-0[0-3]");
     }
 
     @Test
@@ -210,6 +247,19 @@ class OutboxIT extends MessagingIntegrationTest {
 
     private static DispatchFailed failed() {
         return new DispatchFailed(UUID.randomUUID(), UUID.randomUUID(), "MAX_ATTEMPTS");
+    }
+
+    private String storedTraceparent(UUID eventId) {
+        return jdbc.sql("SELECT traceparent FROM outbox_events WHERE id = ?")
+                .param(eventId).query(String.class).optional().orElse(null);
+    }
+
+    /** The record's traceparent, checking there is exactly one: a consumer would read only the last. */
+    private static String onlyTraceparent(ConsumerRecord<String, String> record) {
+        List<Header> headers = new ArrayList<>();
+        record.headers().headers(OutboxPublisher.TRACEPARENT_HEADER).forEach(headers::add);
+        assertThat(headers).hasSize(1);
+        return new String(headers.getFirst().value(), StandardCharsets.UTF_8);
     }
 
     private int unpublishedCount() {
