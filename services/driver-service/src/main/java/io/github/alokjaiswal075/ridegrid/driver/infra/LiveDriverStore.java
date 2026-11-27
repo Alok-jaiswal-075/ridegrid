@@ -2,6 +2,7 @@ package io.github.alokjaiswal075.ridegrid.driver.infra;
 
 import io.github.alokjaiswal075.ridegrid.contracts.GeoPoint;
 import io.github.alokjaiswal075.ridegrid.driver.domain.DriverState;
+import io.github.alokjaiswal075.ridegrid.driver.domain.DriverStatus;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.geo.Point;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -11,7 +12,9 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -162,6 +165,20 @@ public class LiveDriverStore {
                     lastSeen == null ? null : Instant.ofEpochMilli(lastSeen.longValue())));
         }
         return drivers;
+    }
+
+    /** How many drivers are in each live state right now (OFFLINE drivers have no entry and aren't counted). */
+    public Map<DriverStatus, Long> countByState() {
+        Map<DriverStatus, Long> counts = new EnumMap<>(DriverStatus.class);
+        for (DriverStatus status : DriverStatus.values()) {
+            if (status != DriverStatus.OFFLINE) {
+                counts.put(status, 0L);
+            }
+        }
+        for (Object stored : redis.opsForHash().values(DriverKeys.STATE)) {
+            counts.merge(DriverState.parse((String) stored).status(), 1L, Long::sum);
+        }
+        return counts;
     }
 
     public DriverState state(UUID driverId) {

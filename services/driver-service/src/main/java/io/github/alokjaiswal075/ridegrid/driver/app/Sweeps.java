@@ -20,15 +20,18 @@ public class Sweeps {
 
     private final LiveDriverStore live;
     private final DriverProperties properties;
+    private final DriverMetrics metrics;
 
-    public Sweeps(LiveDriverStore live, DriverProperties properties) {
+    public Sweeps(LiveDriverStore live, DriverProperties properties, DriverMetrics metrics) {
         this.live = live;
         this.properties = properties;
+        this.metrics = metrics;
     }
 
     /** @return the drivers taken off the map for going silent */
     public List<UUID> sweepSilentDrivers() {
         List<UUID> swept = live.sweepSilent(properties.staleAfter(), properties.sweepBatch());
+        metrics.silentDriversSwept(swept.size());
         if (!swept.isEmpty()) {
             log.info("Took {} silent drivers off the map: {}", swept.size(), swept);
         }
@@ -38,6 +41,7 @@ public class Sweeps {
     /** @return the drivers whose hold passed its deadline without a release or confirm */
     public List<UUID> releaseExpiredHolds() {
         List<UUID> released = live.sweepExpiredHolds(properties.sweepBatch());
+        metrics.holdsExpired(released.size());
         if (!released.isEmpty()) {
             log.warn("Released {} holds nobody ended (did dispatch stop mid-offer?): {}", released.size(), released);
         }

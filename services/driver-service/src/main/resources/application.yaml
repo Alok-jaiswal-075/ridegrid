@@ -54,6 +54,7 @@ ridegrid:
     sweep-interval: 5s
     sweep-batch: 500
     hold-grace: 5s
+    metrics-interval: 10s
   security:
     jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
     internal-token: ${INTERNAL_API_TOKEN:}
