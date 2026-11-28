@@ -19,6 +19,8 @@ sim:
   # A rider waits on average 3600 / this seconds between trips
   trips-per-rider-per-hour: ${trips-per-rider-per-hour:60}
   cancel-rate: ${cancel-rate:0.05}
+  # Relative to where the simulator runs: make sim runs it from the repository root
+  out-dir: ${out-dir:tools/simulator/out}
 
 logging:
   pattern:

@@ -2,9 +2,7 @@ package io.github.alokjaiswal075.ridegrid.simulator;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.LongAdder;
@@ -64,13 +62,5 @@ public final class TripLog {
     public String progress() {
         return "%d trips requested, %d assigned, %d finished".formatted(requested.sum(), assigned.sum(),
                 finished.size());
-    }
-
-    public String summary() {
-        Map<Outcome, Integer> byOutcome = new EnumMap<>(Outcome.class);
-        for (Trip trip : finished) {
-            byOutcome.merge(trip.outcome(), 1, Integer::sum);
-        }
-        return "%d trips: %s".formatted(finished.size(), byOutcome);
     }
 }

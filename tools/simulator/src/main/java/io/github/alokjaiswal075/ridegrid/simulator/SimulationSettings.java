@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 
 /**
@@ -23,6 +24,7 @@ import java.time.Duration;
  * @param acceptRate           the share of offers a driver accepts; the others are declined
  * @param tripsPerRiderPerHour how often a rider asks for a trip, counted from the end of their previous one
  * @param cancelRate           the share of trips a rider cancels while still waiting for a driver
+ * @param outDir               where each run writes its CSV of trips
  */
 @Validated
 @ConfigurationProperties("sim")
@@ -34,5 +36,6 @@ public record SimulationSettings(
         @DecimalMin("0.1") @DecimalMax("100") double speed,
         @DecimalMin("0") @DecimalMax("1") double acceptRate,
         @DecimalMin("0.1") double tripsPerRiderPerHour,
-        @DecimalMin("0") @DecimalMax("1") double cancelRate) {
+        @DecimalMin("0") @DecimalMax("1") double cancelRate,
+        @NotNull Path outDir) {
 }

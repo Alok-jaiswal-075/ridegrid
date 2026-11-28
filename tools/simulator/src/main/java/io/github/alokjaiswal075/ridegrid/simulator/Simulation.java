@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.UncheckedIOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +21,10 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** One run: check the gateway, sign every simulated user in, then simulate them. */
+/**
+ * One run: check the gateway, sign every simulated user in, put the drivers on the road, let the riders request
+ * trips for the run's duration, give the last trips time to finish, then report.
+ */
 @Component
 public class Simulation implements ApplicationRunner, ExitCodeGenerator {
 
@@ -76,11 +80,21 @@ public class Simulation implements ApplicationRunner, ExitCodeGenerator {
         TripLog trips = new TripLog();
         Map<SimDriver, Thread> fleet = startDrivers(drivers, driverStats);
         Map<SimRider, Thread> riding = startRiders(riders, trips);
+        Instant tripsStarted = Instant.now();
         runFor(settings.duration(), trips);
         finishTrips(riding);
         stopAll(fleet);
-        log.info("Riders: {}", trips.summary());
+        report(trips.trips(), driverStats, tripsStarted);
+    }
+
+    private void report(List<TripLog.Trip> trips, DriverStats driverStats, Instant tripsStarted) {
+        RunSummary summary = RunSummary.of(trips, driverStats::offersFor);
+        log.info("Results: {} drivers and {} riders, trips requested for {}, cars at x{} speed",
+                settings.drivers(), settings.riders(), minutes(settings.duration()), settings.speed());
+        summary.lines().forEach(log::info);
         log.info("Drivers: {}", driverStats.summary());
+        log.info("Rate-limited requests (waited out and sent again): {}", gateway.rateLimited());
+        log.info("Every trip: {}", TripCsv.write(settings.outDir(), tripsStarted, trips, driverStats::offersFor));
     }
 
     /** Starts every rider on its own virtual thread once it listens for updates. Each waits before its first trip. */
