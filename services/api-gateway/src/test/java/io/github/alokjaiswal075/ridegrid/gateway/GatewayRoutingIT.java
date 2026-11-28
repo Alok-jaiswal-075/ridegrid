@@ -3,16 +3,23 @@ package io.github.alokjaiswal075.ridegrid.gateway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import reactor.netty.http.client.HttpClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Each public path reaches the service that owns it, with the path, query and body unchanged. */
 class GatewayRoutingIT extends GatewayIntegrationTest {
+
+    /** The client the gateway forwards requests with */
+    @Autowired
+    HttpClient upstreamClient;
 
     @ParameterizedTest(name = "{0} goes to {1}")
     @CsvSource({
@@ -66,5 +73,12 @@ class GatewayRoutingIT extends GatewayIntegrationTest {
         assertThat(problem.get("code").asString()).isEqualTo("SERVICE_UNAVAILABLE");
         assertThat(problem.get("requestId").asString())
                 .isEqualTo(response.headers().firstValue("X-Request-Id").orElseThrow());
+    }
+
+    /** Without the cap, a recreated service container would get 503s for as long as Docker's DNS TTL (600 s). */
+    @Test
+    void serviceAddressesAreLookedUpAgainWithinTenSeconds() {
+        assertThat(upstreamClient.configuration().getNameResolverProvider().cacheMaxTimeToLive())
+                .isEqualTo(Duration.ofSeconds(10));
     }
 }
