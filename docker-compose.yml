@@ -311,10 +311,13 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Open the RideGrid dashboard instead of Grafana's welcome page
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/ridegrid.json
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro,z
+      - ./deploy/observability/grafana/dashboards:/etc/grafana/dashboards:ro,z
     depends_on:
       - prometheus
       - jaeger

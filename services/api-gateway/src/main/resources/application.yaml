@@ -112,6 +112,9 @@ management:
       # Buckets for HTTP latency, so Prometheus can compute percentiles (p95) across instances
       percentiles-histogram:
         http.server.requests: true
+        # Per route, so the dashboard's p95 can leave out the event streams (every routed request has uri UNKNOWN
+        # in http.server.requests, and a stream lasts as long as the client listens)
+        spring.cloud.gateway.requests: true
   tracing:
     sampling:
       # Every request is traced locally; production would sample a fraction

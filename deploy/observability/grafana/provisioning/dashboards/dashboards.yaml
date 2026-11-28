@@ -1,0 +1,12 @@
+# Loads the dashboards in /etc/grafana/dashboards (deploy/observability/grafana/dashboards) on start-up.
+# They are files in the repo: change the JSON, not the dashboard in the UI.
+apiVersion: 1
+
+providers:
+  - name: ridegrid
+    folder: RideGrid
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
