@@ -60,8 +60,11 @@ driver_lng="77.6105"
 
 echo "RideGrid smoke test against $BASE_URL"
 
-step "gateway is up"
-curl -sf --max-time 5 "$BASE_URL/actuator/health" | jq -e '.status == "UP"' >/dev/null || fail "gateway health is not UP"
+# The gateway's actuator is on its unpublished management port, so check it through a public route instead:
+# the signing keys need no token and come from identity-service
+step "gateway is up and routing"
+curl -sf --max-time 5 "$BASE_URL/.well-known/jwks.json" | jq -e '.keys | length > 0' >/dev/null \
+  || fail "the gateway did not return the signing keys from identity-service"
 ok
 
 step "rider and driver sign up and log in"
