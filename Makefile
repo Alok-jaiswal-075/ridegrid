@@ -8,7 +8,7 @@ COMPOSE := docker compose
 COMPOSE_ALL := $(COMPOSE) --profile observability
 INFRA := postgres redis kafka
 
-.PHONY: help env keys build verify infra up observe down reset logs ps smoke
+.PHONY: help env keys build verify infra up observe down reset logs ps smoke sim
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-8s %s\n", $$1, $$2}'
@@ -48,3 +48,7 @@ ps: ## Show the containers and their health
 
 smoke: ## Run the end-to-end happy path against the running stack (start it with make up)
 	@./scripts/smoke.sh
+
+sim: ## Run the load simulator against the running stack, for example make sim ARGS="--drivers=50 --riders=20 --duration=5m"
+	$(MVN) -q -DskipTests -pl tools/simulator package
+	java -jar tools/simulator/target/ridegrid-simulator-*.jar $(ARGS)

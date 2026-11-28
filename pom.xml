@@ -33,6 +33,7 @@
         <module>services/dispatch-service</module>
         <module>services/notification-service</module>
         <module>services/identity-service</module>
+        <module>tools/simulator</module>
     </modules>
 
     <properties>

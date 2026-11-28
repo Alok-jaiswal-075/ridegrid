@@ -1,0 +1,27 @@
+# The simulator has no web server: it is only a client of the gateway.
+# Each command-line argument fills one setting, for example --drivers=50 or --duration=10m (see SimulationSettings).
+spring:
+  application:
+    name: ridegrid-simulator
+  main:
+    web-application-type: none
+    banner-mode: off
+    log-startup-info: false
+
+sim:
+  base-url: ${base-url:http://localhost:8000}
+  drivers: ${drivers:50}
+  riders: ${riders:20}
+  duration: ${duration:5m}
+  # Cars drive at 30 km/h times this. At 1, a 3 km trip takes 6 minutes, longer than most runs
+  speed: ${speed:10}
+  accept-rate: ${accept-rate:0.85}
+  trips-per-rider-per-hour: ${trips-per-rider-per-hour:30}
+  cancel-rate: ${cancel-rate:0.05}
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss} %-5level %msg%n"
+  level:
+    root: warn
+    io.github.alokjaiswal075.ridegrid.simulator: info
