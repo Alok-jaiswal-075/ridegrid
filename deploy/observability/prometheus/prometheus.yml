@@ -1,0 +1,17 @@
+# Prometheus for the local stack (the observability profile). It scrapes every service's actuator over the compose
+# network. The gateway's actuator is on its management port, 8091, which isn't published on the host.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: ridegrid
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - api-gateway:8091
+          - identity-service:8081
+          - driver-service:8082
+          - trip-service:8083
+          - dispatch-service:8084
+          - notification-service:8085

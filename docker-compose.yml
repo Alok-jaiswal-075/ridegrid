@@ -9,6 +9,12 @@ x-java-service: &java-service
   mem_limit: 512m
   restart: unless-stopped
 
+# Tracing settings every Java service merges into its environment. Spans are sent to Jaeger only with
+# `make observe`, which sets TRACING_EXPORT=true and starts the observability profile.
+x-tracing: &tracing
+  TRACING_EXPORT: ${TRACING_EXPORT:-false}
+  OTLP_TRACING_ENDPOINT: http://jaeger:4318/v1/traces
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -102,6 +108,7 @@ services:
         MODULE: services/api-gateway
     image: ridegrid/api-gateway:dev
     environment:
+      <<: *tracing
       IDENTITY_URL: http://identity-service:8081
       DRIVER_URL: http://driver-service:8082
       TRIP_URL: http://trip-service:8083
@@ -134,6 +141,7 @@ services:
         MODULE: services/identity-service
     image: ridegrid/identity-service:dev
     environment:
+      <<: *tracing
       DB_URL: jdbc:postgresql://postgres:5432/identity
       DB_USERNAME: identity
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?run make env first}
@@ -169,6 +177,7 @@ services:
         MODULE: services/driver-service
     image: ridegrid/driver-service:dev
     environment:
+      <<: *tracing
       DB_URL: jdbc:postgresql://postgres:5432/driver
       DB_USERNAME: driver
       DB_PASSWORD: ${DRIVER_DB_PASSWORD:?run make env first}
@@ -200,6 +209,7 @@ services:
         MODULE: services/trip-service
     image: ridegrid/trip-service:dev
     environment:
+      <<: *tracing
       DB_URL: jdbc:postgresql://postgres:5432/trip
       DB_USERNAME: trip
       DB_PASSWORD: ${TRIP_DB_PASSWORD:?run make env first}
@@ -231,6 +241,7 @@ services:
         MODULE: services/dispatch-service
     image: ridegrid/dispatch-service:dev
     environment:
+      <<: *tracing
       DB_URL: jdbc:postgresql://postgres:5432/dispatch
       DB_USERNAME: dispatch
       DB_PASSWORD: ${DISPATCH_DB_PASSWORD:?run make env first}
@@ -259,6 +270,7 @@ services:
         MODULE: services/notification-service
     image: ridegrid/notification-service:dev
     environment:
+      <<: *tracing
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWKS_URI: http://identity-service:8081/.well-known/jwks.json
     depends_on:
@@ -270,6 +282,56 @@ services:
       timeout: 3s
       retries: 30
       start_period: 15s
+
+  # The observability profile: `make observe` starts these next to the stack. About 0.6 GB more memory.
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    profiles: [observability]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+      # Keeps the trace ids Spring Boot attaches to latency buckets, for the links from Grafana to Jaeger
+      - --enable-feature=exemplar-storage
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
+    mem_limit: 256m
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [observability]
+    environment:
+      # Local only: anyone on this machine may look, and admin/admin may edit
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro,z
+    depends_on:
+      - prometheus
+      - jaeger
+    # Grafana 13 uses about 200 MB once started; its first start also migrates its database
+    mem_limit: 384m
+    restart: unless-stopped
+
+  jaeger:
+    # All in one: receives OTLP, keeps traces in memory, serves the UI
+    image: jaegertracing/jaeger:2.23.0
+    profiles: [observability]
+    ports:
+      - "127.0.0.1:16686:16686"
+      # OTLP over HTTP, for a service run from the IDE with TRACING_EXPORT=true
+      - "127.0.0.1:4318:4318"
+    mem_limit: 384m
+    restart: unless-stopped
 
 volumes:
   postgres-data:

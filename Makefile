@@ -4,9 +4,11 @@ SHELL := /bin/bash
 
 MVN := ./mvnw -B
 COMPOSE := docker compose
+# down and reset include the profile, so they also stop Prometheus, Grafana and Jaeger
+COMPOSE_ALL := $(COMPOSE) --profile observability
 INFRA := postgres redis kafka
 
-.PHONY: help env keys build verify infra up down reset logs ps smoke
+.PHONY: help env keys build verify infra up observe down reset logs ps smoke
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-8s %s\n", $$1, $$2}'
@@ -29,11 +31,14 @@ infra: env ## Start only Postgres, Redis and Kafka, and wait until they are heal
 up: env keys build ## Build the jars, then start the whole stack and wait until it is healthy
 	$(COMPOSE) up -d --build --wait
 
+observe: env keys build ## Like up, plus Prometheus (9090), Grafana (3000) and Jaeger (16686), with traces sent to Jaeger
+	TRACING_EXPORT=true $(COMPOSE_ALL) up -d --build --wait
+
 down: ## Stop the stack, keeping its data
-	$(COMPOSE) down
+	$(COMPOSE_ALL) down
 
 reset: ## Stop the stack and delete all of its data
-	$(COMPOSE) down -v
+	$(COMPOSE_ALL) down -v
 
 logs: ## Follow logs, for one service with s=<name> (for example make logs s=kafka)
 	$(COMPOSE) logs -f $(s)

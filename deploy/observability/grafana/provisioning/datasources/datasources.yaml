@@ -1,0 +1,23 @@
+# Grafana's data sources, created on start-up. The fixed uids let the dashboard refer to them.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      # Matches the scrape interval, so rate() windows are never shorter than two samples
+      timeInterval: 5s
+      # A latency point that carries a trace id (an exemplar) links to that trace in Jaeger
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: jaeger
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
