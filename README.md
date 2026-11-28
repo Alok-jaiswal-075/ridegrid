@@ -8,6 +8,13 @@ The trip then runs to completion, and riders and drivers see every step live ove
 
 Six Spring Boot services on Java 25, with PostgreSQL, Redis and Kafka, all runnable on a laptop with one command.
 
+**Built with** Java 25, Spring Boot 4.1, Spring Cloud Gateway, PostgreSQL 17 with Flyway, Redis 8, Kafka 4.1
+(KRaft), Micrometer and OpenTelemetry, Prometheus, Grafana and Jaeger, Testcontainers, Docker Compose and GitHub
+Actions.
+
+**More detail:** [architecture](docs/architecture.md) (how it fits together, and why), the [HTTP API](docs/api.md),
+and the [Kafka events](docs/events.md).
+
 ## What it guarantees
 
 | Guarantee | How |
@@ -54,7 +61,8 @@ flowchart LR
 Each service owns its database. Commands that need an answer now go over HTTP (dispatch asking driver-service to hold
 a driver); facts that already happened go over Kafka as events keyed by trip id, so all of a trip's events stay in
 order. Every service checks the JWT itself as well as the gateway, and service-to-service endpoints under
-`/internal` accept only a shared internal token and are never routed by the gateway.
+`/internal` accept only a shared internal token and are never routed by the gateway. The state machines, the
+matching loop and the failure cases are in [docs/architecture.md](docs/architecture.md).
 
 ## The happy path
 
@@ -72,6 +80,19 @@ order. Every service checks the JWT itself as well as the gateway, and service-t
 If the driver doesn't answer, the offer expires and the next driver is asked, up to five rounds as the search widens
 from 3 to 8 km. After that, or after 90 s, the trip ends as unfulfilled and the rider is told.
 
+## Design decisions
+
+| Decision | Why | Rather than |
+|---|---|---|
+| Live driver state in Redis, each change one Lua script | Positions change every 3 s, and a hold must check and write in one step. A script does both atomically, in one round trip, with no lock held | A row per driver in PostgreSQL (a write per ping, and lock contention on holds) |
+| One offer at a time, nearest driver first, 15 s each | The rider gets the closest driver, and no driver is shown a trip someone else already took | Offering to several drivers and taking the first yes (wasted offers and a race on every trip) |
+| A transactional outbox, one publisher per service | The event commits with the change and goes out in order, with no distributed transaction | Sending to Kafka after the commit (lost if the service dies in between) |
+| Events keyed by trip id | One trip's events share a partition, so every consumer sees them in order | Random keys (a cancel could overtake the request it cancels) |
+| HTTP from dispatch to driver-service | Dispatch can't make an offer until it knows the hold worked | An event (there would be no answer to wait for) |
+| Server-Sent Events for live updates | One-way updates over plain HTTP, through the gateway, with reconnects built into browsers | WebSockets (two-way, not needed) or polling |
+| Tokens checked at the gateway and again in each service | No service trusts a request because of where it came from | Checking only at the gateway |
+| A database per service | Each service changes its schema alone; data moves in events or by asking | One shared database |
+
 ## Run it locally
 
 You need JDK 25, Docker with Compose v2, `make`, `openssl`, and `jq` for the smoke test. The whole stack needs about
@@ -84,6 +105,9 @@ make up       # build the jars, start everything, and wait until it is healthy
 make smoke    # run the happy path above through the gateway
 make down     # stop (make reset also deletes the data)
 ```
+
+`make` alone lists every target. `make observe` is `make up` plus the monitoring tools (below), and `make sim`
+runs the load simulator.
 
 The gateway listens on `http://localhost:8000`; nothing else is published except PostgreSQL (5433), Redis (6380) and
 Kafka (29092) on 127.0.0.1, for tools. `make infra` starts only those three, for running a service from an IDE.
@@ -102,6 +126,20 @@ shell:
 ```bash
 curl -N http://localhost:8000/api/notifications/stream -H "Authorization: Bearer $TOKEN"
 ```
+
+## Observability
+
+```bash
+make observe   # the stack plus Prometheus, Grafana and Jaeger, with traces sent to Jaeger (about 0.6 GB more)
+```
+
+- **Grafana** at `http://localhost:3000` opens on the RideGrid dashboard: trips per minute, time to assign (p50 and
+  p95), offers by outcome, drivers by state, requests and latency per service, outbox and Kafka consumer lag, and
+  open event streams. Anyone on the machine can view it; `admin`/`admin` can edit.
+- **Jaeger** at `http://localhost:16686`: a trip request is one trace, from the gateway through trip-service, the
+  outbox and Kafka into dispatch-service and its calls to driver-service, and on to notification-service.
+- **Prometheus** at `http://localhost:9090` scrapes every service every 5 s.
+- Every log line carries the trace id and the request id, so the logs of one request are one `grep` away.
 
 ## Tests
 
@@ -169,8 +207,14 @@ platform/web            Problem Details errors, request ids, resource-server sec
 platform/messaging      transactional outbox, inbox, event codec, Kafka retries and dead letters
 services/               the six services
 tools/simulator         the load simulator (make sim)
-deploy/                 the services' Dockerfile, the PostgreSQL init script
+docs/                   architecture, HTTP API and events
+deploy/                 the services' Dockerfile, the PostgreSQL init script, Prometheus and Grafana settings
 scripts/                env and key generation, the smoke test
 http/                   request files for manual testing
 docker-compose.yml      the local stack
 ```
+
+## Not in scope
+
+Payments, ratings, chat, turn-by-turn routing (distances are straight lines times a road factor) and any app
+frontend. RideGrid is the backend those apps would call.
