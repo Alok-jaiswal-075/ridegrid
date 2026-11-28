@@ -155,7 +155,7 @@ make verify   # unit tests, then the integration tests (Testcontainers starts Po
   racing the expiry sweep (in both orders), two matching rounds for one trip.
 - `make smoke` for the whole system, end to end.
 
-CI runs `./mvnw verify` on every push.
+CI runs `./mvnw verify` on every push, then starts the whole stack from nothing and runs `make smoke` against it.
 
 ## Load test
 

@@ -31,6 +31,19 @@ jobs:
       - name: Verify
         run: ./mvnw -B verify
 
+      # The whole stack in Docker Compose from nothing: fresh secrets, a fresh key pair and empty volumes. make up
+      # reuses the jars verify just built and waits until every container is healthy
+      - name: Start the stack
+        run: make up
+
+      # The end-to-end happy path through the gateway, both live streams included
+      - name: Smoke test
+        run: make smoke
+
+      - name: Show the service logs of a failed run
+        if: failure()
+        run: docker compose logs --no-color --tail=150
+
       - name: Keep the test reports of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
