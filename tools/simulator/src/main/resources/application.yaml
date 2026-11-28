@@ -16,7 +16,8 @@ sim:
   # Cars drive at 30 km/h times this. At 1, a 3 km trip takes 6 minutes, longer than most runs
   speed: ${speed:10}
   accept-rate: ${accept-rate:0.85}
-  trips-per-rider-per-hour: ${trips-per-rider-per-hour:30}
+  # A rider waits on average 3600 / this seconds between trips
+  trips-per-rider-per-hour: ${trips-per-rider-per-hour:60}
   cancel-rate: ${cancel-rate:0.05}
 
 logging:
