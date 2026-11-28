@@ -2,6 +2,7 @@ package io.github.alokjaiswal075.ridegrid.notification;
 
 import io.github.alokjaiswal075.ridegrid.notification.SseClient.Event;
 import io.github.alokjaiswal075.ridegrid.notification.app.SseHub;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -23,6 +24,9 @@ class SseStreamIT extends NotificationIntegrationTest {
 
     @Autowired
     SseHub hub;
+
+    @Autowired
+    MeterRegistry meters;
 
     @Test
     void aStreamNeedsAToken() throws Exception {
@@ -73,15 +77,21 @@ class SseStreamIT extends NotificationIntegrationTest {
     }
 
     @Test
-    void aClosedStreamIsForgotten() throws Exception {
+    void aClosedStreamIsForgottenAndNoLongerCounted() throws Exception {
         UUID user = UUID.randomUUID();
         SseClient stream = SseClient.connect(port, TestTokens.forUser(user, "DRIVER"));
         stream.next(SOON);
         int before = hub.connections();
+        double gaugeBefore = openStreamsGauge();
+        assertThat(gaugeBefore).isPositive();
 
         stream.close();
 
-        await().atMost(SOON).until(() -> hub.connections() < before);
+        await().atMost(SOON).until(() -> hub.connections() < before && openStreamsGauge() < gaugeBefore);
         assertThat(hub.send(user, "trip.updated", "event-3", Map.of())).isZero();
+    }
+
+    private double openStreamsGauge() {
+        return meters.get("ridegrid.sse.connections").gauge().value();
     }
 }

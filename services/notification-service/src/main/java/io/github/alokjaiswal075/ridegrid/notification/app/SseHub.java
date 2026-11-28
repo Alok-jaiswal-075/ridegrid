@@ -1,5 +1,7 @@
 package io.github.alokjaiswal075.ridegrid.notification.app;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -31,6 +33,12 @@ public class SseHub implements SmartLifecycle {
 
     private final Map<UUID, Set<SseEmitter>> streams = new ConcurrentHashMap<>();
     private volatile boolean running;
+
+    public SseHub(MeterRegistry meters) {
+        Gauge.builder("ridegrid.sse.connections", this, SseHub::connections)
+                .description("SSE streams open on this instance")
+                .register(meters);
+    }
 
     /** A new stream for the user, with no server-side timeout: it stays open until the client leaves. */
     public SseEmitter connect(UUID userId) {
