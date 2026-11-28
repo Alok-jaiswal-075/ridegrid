@@ -119,6 +119,47 @@ make verify   # unit tests, then the integration tests (Testcontainers starts Po
 
 CI runs `./mvnw verify` on every push.
 
+## Load test
+
+`tools/simulator` plays drivers and riders through the gateway, using the same API calls and live streams as the
+apps would. Drivers save a car, go online, ping their location every 3 s and drive around Bengaluru. They answer
+each offer after 1-4 s (85 % accept), then drive to the pickup, start, drive to the dropoff and complete. Riders
+request 1-4 km trips at random intervals and cancel 5 % of them if no driver comes within a few seconds.
+
+```bash
+make up
+make sim ARGS="--drivers=50 --riders=20 --duration=5m"
+```
+
+One run of that command, on 2026-11-28:
+
+| | |
+|---|---|
+| Simulated | 50 drivers and 20 riders requesting trips for 5 minutes, cars at 10× speed |
+| Trips requested | 52: 50 completed, 2 cancelled by the rider while waiting, 0 unfulfilled |
+| Assigned a driver | 50 of 50 (100 %) |
+| Time to assign | p50 3.3 s, p95 10.6 s, p99 15.9 s |
+| Offers | 61, 1.17 per trip: 50 accepted, 9 declined, 2 closed when their rider cancelled |
+| Location pings | about 16 per second into driver-service |
+| Failed calls | 0 |
+
+How to read it:
+
+- **Time to assign is what the rider sees:** from `POST /api/trips` to `DRIVER_ASSIGNED` arriving on the rider's
+  stream. It includes each simulated driver's 1-4 s before answering, and a second offer when the first driver
+  declined. dispatch-service's own histogram (`ridegrid_dispatch_time_to_assign_seconds`) agreed: p50 about 3.0 s,
+  p95 about 11 s.
+- **The slow trips were waiting for supply, not for the system.** 50 drivers spread over about 325 km², many of
+  them on trips, so a pickup often had no free driver within 3 km. Dispatch then searches again every 3 s with a
+  wider radius (3, 3, 5, 5, 8 km). The slowest trip got its only offer after four empty rounds.
+- **Everything ran on one laptop:** 4 cores and 11 GB of memory, with nine containers and the simulator, and swap
+  full during the run. The test shows the system behaving correctly under concurrent use. It is not a capacity
+  limit.
+
+The simulator also prints its progress every 30 s and writes every trip to `tools/simulator/out/run-*.csv`. Its
+other options (`--speed`, `--accept-rate`, `--trips-per-rider-per-hour`, `--cancel-rate`, `--base-url`) and their
+defaults are in `tools/simulator/src/main/resources/application.yaml`.
+
 ## Repository layout
 
 ```
@@ -127,6 +168,7 @@ platform/security       token rules shared by the gateway and the services
 platform/web            Problem Details errors, request ids, resource-server security defaults
 platform/messaging      transactional outbox, inbox, event codec, Kafka retries and dead letters
 services/               the six services
+tools/simulator         the load simulator (make sim)
 deploy/                 the services' Dockerfile, the PostgreSQL init script
 scripts/                env and key generation, the smoke test
 http/                   request files for manual testing
