@@ -13,21 +13,29 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** One run: check the gateway, sign every simulated user in, then simulate them. */
 @Component
 public class Simulation implements ApplicationRunner, ExitCodeGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(Simulation.class);
+    private static final Duration ONLINE_TIMEOUT = Duration.ofSeconds(60);
+    private static final Duration STOP_TIMEOUT = Duration.ofSeconds(10);
 
     private final SimulationSettings settings;
+    private final JsonMapper json;
     private final Gateway gateway;
     private int exitCode;
 
     public Simulation(SimulationSettings settings, JsonMapper json) {
         this.settings = settings;
+        this.json = json;
         this.gateway = new Gateway(settings.baseUrl(), json);
     }
 
@@ -60,6 +68,35 @@ public class Simulation implements ApplicationRunner, ExitCodeGenerator {
         log.info("Signed in {} users in {} s ({} requests were rate-limited and sent again)",
                 drivers.size() + riders.size(), Duration.ofNanos(System.nanoTime() - started).toSeconds(),
                 gateway.rateLimited());
+
+        DriverStats driverStats = new DriverStats();
+        Map<SimDriver, Thread> fleet = startDrivers(drivers, driverStats);
+        Thread.sleep(settings.duration());
+        stopAll(fleet);
+        log.info("Drivers: {}", driverStats.summary());
+    }
+
+    /** Starts every driver on its own virtual thread, and waits until they are all online. */
+    private Map<SimDriver, Thread> startDrivers(List<User> drivers, DriverStats stats) throws InterruptedException {
+        CountDownLatch online = new CountDownLatch(drivers.size());
+        Map<SimDriver, Thread> fleet = new LinkedHashMap<>();
+        for (User user : drivers) {
+            SimDriver driver = new SimDriver(user, gateway, json, settings, stats, online);
+            fleet.put(driver, Thread.ofVirtual().name("driver-" + user.number()).start(driver));
+        }
+        if (!online.await(ONLINE_TIMEOUT.toSeconds(), TimeUnit.SECONDS)) {
+            throw new SimulationException(online.getCount() + " drivers weren't online after " + ONLINE_TIMEOUT
+                    + " (see the warnings above)");
+        }
+        log.info("All {} drivers are online and driving", drivers.size());
+        return fleet;
+    }
+
+    private static void stopAll(Map<SimDriver, Thread> fleet) throws InterruptedException {
+        fleet.keySet().forEach(SimDriver::stop);
+        for (Thread thread : fleet.values()) {
+            thread.join(STOP_TIMEOUT);
+        }
     }
 
     private void checkGatewayIsUp() throws InterruptedException {
