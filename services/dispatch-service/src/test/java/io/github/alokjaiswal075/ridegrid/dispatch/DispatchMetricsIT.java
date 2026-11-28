@@ -108,6 +108,13 @@ class DispatchMetricsIT extends DispatchIntegrationTest {
         assertThat(offersEnded("cancelled")).isEqualTo(cancelled + 1);
     }
 
+    @Test
+    void everyOutcomeIsReportedFromStartupSoTheFirstOneCounts() {
+        assertThat(registry.find("ridegrid.offers").counters())
+                .map(counter -> counter.getId().getTag("outcome"))
+                .containsExactlyInAnyOrder("accepted", "declined", "expired", "cancelled", "hold_lost");
+    }
+
     private double offersEnded(String outcome) {
         var counter = registry.find("ridegrid.offers").tag("outcome", outcome).counter();
         return counter == null ? 0 : counter.count();

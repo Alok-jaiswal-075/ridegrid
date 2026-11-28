@@ -1,6 +1,7 @@
 package io.github.alokjaiswal075.ridegrid.trip.app;
 
 import io.github.alokjaiswal075.ridegrid.contracts.DriverInfo;
+import io.github.alokjaiswal075.ridegrid.contracts.EventTypes;
 import io.github.alokjaiswal075.ridegrid.contracts.Topics;
 import io.github.alokjaiswal075.ridegrid.contracts.TripSnapshot;
 import io.github.alokjaiswal075.ridegrid.messaging.outbox.OutboxWriter;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -23,12 +25,21 @@ import java.util.UUID;
 @Component
 public class TripEvents {
 
+    /**
+     * Every event type the counter can carry. Each one is registered at zero on startup: Prometheus computes a rate
+     * from the difference between scrapes, so a series that first appears already at 1 would hide the first event.
+     */
+    private static final List<String> COUNTED_EVENTS = List.of(EventTypes.TRIP_REQUESTED,
+            EventTypes.TRIP_DRIVER_ASSIGNED, EventTypes.TRIP_DRIVER_ARRIVED, EventTypes.TRIP_STARTED,
+            EventTypes.TRIP_COMPLETED, EventTypes.TRIP_CANCELLED, EventTypes.TRIP_UNFULFILLED);
+
     private final OutboxWriter outbox;
     private final MeterRegistry registry;
 
     public TripEvents(OutboxWriter outbox, MeterRegistry registry) {
         this.outbox = outbox;
         this.registry = registry;
+        COUNTED_EVENTS.forEach(this::counter);
     }
 
     /** @param eventType one of the {@code EventTypes.TRIP_*} constants */
@@ -38,16 +49,21 @@ public class TripEvents {
     }
 
     private void countAfterCommit(String eventType) {
-        Counter counter = Counter.builder("ridegrid.trips")
-                .description("Trip lifecycle events, counted when they commit")
-                .tag("event", eventType)
-                .register(registry);
+        Counter counter = counter(eventType);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 counter.increment();
             }
         });
+    }
+
+    /** The registry returns the meter already registered for this name and tag, so this creates each one only once. */
+    private Counter counter(String eventType) {
+        return Counter.builder("ridegrid.trips")
+                .description("Trip lifecycle events, counted when they commit")
+                .tag("event", eventType)
+                .register(registry);
     }
 
     /**

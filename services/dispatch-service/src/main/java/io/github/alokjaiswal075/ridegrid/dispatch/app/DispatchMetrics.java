@@ -6,9 +6,9 @@ import io.micrometer.core.instrument.Timer;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Dispatch's own numbers, the ones the dashboard and the load test report:
@@ -25,18 +25,24 @@ public class DispatchMetrics {
     /** How an offer ended. */
     public enum OfferOutcome { ACCEPTED, DECLINED, EXPIRED, CANCELLED, HOLD_LOST }
 
-    private final MeterRegistry registry;
     private final Timer timeToAssign;
-    private final Map<OfferOutcome, Counter> offers = new ConcurrentHashMap<>();
+    private final Map<OfferOutcome, Counter> offers = new EnumMap<>(OfferOutcome.class);
 
     public DispatchMetrics(MeterRegistry registry) {
-        this.registry = registry;
         this.timeToAssign = Timer.builder("ridegrid.dispatch.time.to.assign")
                 .description("From the rider's trip request to a driver accepting the offer")
                 .publishPercentileHistogram()
                 .minimumExpectedValue(Duration.ofMillis(100))
                 .maximumExpectedValue(Duration.ofMinutes(2))
                 .register(registry);
+        // One counter per outcome, registered at zero now: Prometheus computes a rate from the difference between
+        // scrapes, so a series that first appeared already at 1 would hide the first offer that ended that way
+        for (OfferOutcome outcome : OfferOutcome.values()) {
+            offers.put(outcome, Counter.builder("ridegrid.offers")
+                    .description("Offers by how they ended")
+                    .tag("outcome", outcome.name().toLowerCase(Locale.ROOT))
+                    .register(registry));
+        }
     }
 
     public void assigned(Duration sinceRequested) {
@@ -44,9 +50,6 @@ public class DispatchMetrics {
     }
 
     public void offerEnded(OfferOutcome outcome) {
-        offers.computeIfAbsent(outcome, key -> Counter.builder("ridegrid.offers")
-                .description("Offers by how they ended")
-                .tag("outcome", key.name().toLowerCase(Locale.ROOT))
-                .register(registry)).increment();
+        offers.get(outcome).increment();
     }
 }

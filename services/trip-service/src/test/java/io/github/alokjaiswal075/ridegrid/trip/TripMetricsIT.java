@@ -60,6 +60,14 @@ class TripMetricsIT extends TripIntegrationTest {
         assertThat(count("trip.requested")).as("the second trip rolled back").isEqualTo(requested);
     }
 
+    @Test
+    void everyEventIsReportedFromStartupSoTheFirstOneCounts() {
+        assertThat(registry.find("ridegrid.trips").counters())
+                .map(counter -> counter.getId().getTag("event"))
+                .containsExactlyInAnyOrder("trip.requested", "trip.driver-assigned", "trip.driver-arrived",
+                        "trip.started", "trip.completed", "trip.cancelled", "trip.unfulfilled");
+    }
+
     private double count(String event) {
         Counter counter = registry.find("ridegrid.trips").tag("event", event).counter();
         return counter == null ? 0 : counter.count();
