@@ -49,6 +49,7 @@ ps: ## Show the containers and their health
 smoke: ## Run the end-to-end happy path against the running stack (start it with make up)
 	@./scripts/smoke.sh
 
+# The simulator's heap is capped: it needs little, and the stack already uses most of a laptop's memory
 sim: ## Run the load simulator against the running stack, for example make sim ARGS="--drivers=50 --riders=20 --duration=5m"
 	$(MVN) -q -DskipTests -pl tools/simulator package
-	java -jar tools/simulator/target/ridegrid-simulator-*.jar $(ARGS)
+	java -Xmx256m -jar tools/simulator/target/ridegrid-simulator-*.jar $(ARGS)
